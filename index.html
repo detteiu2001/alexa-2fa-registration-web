@@ -210,32 +210,30 @@
        Lambdaコードは、ログイン後の「Alexaへのつなぎ方」から
        ダウンロードできます。
 
-       運営者向け：一般公開する前に、下のCONFIGへ
-       クライアントIDとAPIのURLを埋め込んでください。
-       空の間は、このブラウザの「運営者向け設定」で入れた値を使います
-       （テスト用。一般の利用者のブラウザには入っていないため、
-       埋め込みが必須です）。クライアントIDは公開IDです。
-       シークレットは絶対に書かないでください。
+       設定はこのCONFIGにだけ書きます。公開ページに設定画面は
+       ありません。クライアントIDは公開IDです。シークレットは
+       絶対に書かないでください。
+       apiBaseUrlが空の間は、Login with Amazonのログイン確認だけ
+       できます。登録の保存は、Lambda配置後にその関数URLを
+       apiBaseUrlへ書いて再公開してから有効になります。
        ================================================================ */
     var CONFIG = {
-      clientId: "",   // 例: "amzn1.application-oa2-client.xxxxxxxxxxxxxxxx"
+      clientId: "amzn1.application-oa2-client.80499e7f7c844564aa56b3b86b1003e2",
       apiBaseUrl: ""  // 例: "https://xxxxxxxx.lambda-url.ap-northeast-1.on.aws"
     };
 
     /* ---------- storage keys ----------
-       クライアントID／API URL：公開設定なのでこのブラウザに保存（テスト用）。
+       クライアントID／API URL：上のCONFIGだけ（ブラウザには保存しない）。
        アクセストークン：このタブのsessionStorageだけ。約1時間で失効。
        登録データ・秘密鍵：ブラウザには保存しない（DynamoDBに暗号文のみ）。 */
-    var CLIENT_ID_KEY = "2fa-lwa-client-id";
-    var API_BASE_KEY = "2fa-api-base-url";
     var PENDING_KEY = "2fa-lwa-pending-auth";
     var TOKEN_KEY = "2fa-lwa-access-token";
 
     function effectiveClientId() {
-      return CONFIG.clientId || localStorage.getItem(CLIENT_ID_KEY) || "";
+      return CONFIG.clientId || "";
     }
     function effectiveApiBase() {
-      return (CONFIG.apiBaseUrl || localStorage.getItem(API_BASE_KEY) || "").replace(/\/+$/, "");
+      return (CONFIG.apiBaseUrl || "").replace(/\/+$/, "");
     }
     function clientIdReady(id) { return /^[A-Za-z0-9._-]{10,128}$/.test(id || ""); }
     function apiBaseReady(url) {
@@ -259,12 +257,6 @@
       if (noticeTimer) clearTimeout(noticeTimer);
       if (kind === "ok") noticeTimer = setTimeout(function () { box.className = "notice hidden"; }, 6000);
       box.scrollIntoView({ block: "nearest" });
-    }
-    function copyText(text, label) {
-      if (!navigator.clipboard) { showNotice("err", "コピーできませんでした。選択してコピーしてください。"); return; }
-      navigator.clipboard.writeText(text)
-        .then(function () { showNotice("ok", label + "をコピーしました。"); })
-        .catch(function () { showNotice("err", "コピーできませんでした。長押し／選択してコピーしてください。"); });
     }
     function downloadText(filename, text, type) {
       var blob = new Blob([text], { type: type || "text/plain;charset=utf-8" });
@@ -497,7 +489,7 @@
     function apiCall(action, payload) {
       var base = effectiveApiBase();
       if (!apiBaseReady(base)) {
-        return Promise.reject(new Error("APIのURLが設定されていません。運営者向け設定を確認してください。"));
+        return Promise.reject(new Error("登録の保存機能はまだ準備中です。保存できるようになるまで、しばらくお待ちください。"));
       }
       var body = Object.assign({ action: action }, payload || {});
       return fetch(base, {
@@ -507,12 +499,12 @@
       }).then(function (res) {
         return res.json().catch(function () { return null; }).then(function (json) {
           if (!json || typeof json.ok !== "boolean") {
-            throw new Error("サーバーから正しい応答がありませんでした（HTTP " + res.status + "）。APIのURLとLambdaの設定を確認してください。");
+            throw new Error("サーバーから正しい応答がありませんでした（HTTP " + res.status + "）。しばらくしてから、もう一度お試しください。");
           }
           return json;
         });
       }, function () {
-        throw new Error("サーバーに接続できませんでした。APIのURLと、Lambda関数URLのCORS設定を確認してください。");
+        throw new Error("サーバーに接続できませんでした。しばらくしてから、もう一度お試しください。");
       });
     }
 
@@ -556,22 +548,46 @@
       return crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))
         .then(function (digest) { return base64Url(new Uint8Array(digest)); });
     }
+    function finishSession(stored, userId, ownerHash) {
+      state.auth = {
+        clientId: stored.clientId,
+        accessToken: stored.accessToken,
+        userId: userId,
+        ownerHash: ownerHash,
+        expiresAt: stored.expiresAt
+      };
+      return deriveEntryKey(userId).then(function (key) {
+        state.cryptoKey = key;
+        return true;
+      });
+    }
     function establishSession(stored) {
-      return apiCall("verifyLogin", { clientId: stored.clientId, accessToken: stored.accessToken })
-        .then(function (res) {
-          if (!res.ok) return false;
-          state.auth = {
-            clientId: stored.clientId,
-            accessToken: stored.accessToken,
-            userId: res.userId,
-            ownerHash: res.ownerHash,
-            expiresAt: stored.expiresAt
-          };
-          return deriveEntryKey(res.userId).then(function (key) {
-            state.cryptoKey = key;
-            return true;
+      if (stored.clientId !== effectiveClientId()) return Promise.resolve(false);
+      if (apiBaseReady(effectiveApiBase())) {
+        return apiCall("verifyLogin", { clientId: stored.clientId, accessToken: stored.accessToken })
+          .then(function (res) {
+            if (!res.ok) return false;
+            return finishSession(stored, res.userId, res.ownerHash);
           });
+      }
+      /* API未配置の間：Amazonに直接user_idを聞いてログインだけ成立させる。
+         ownerHashはLambdaと同じ計算（SHA-256 hex of 'lwa-user:' + user_id）。 */
+      return fetch("https://api.amazon.com/user/profile", {
+        headers: { "Authorization": "Bearer " + stored.accessToken, "Accept": "application/json" }
+      }).then(function (res) {
+        return res.json().catch(function () { return null; }).then(function (profile) {
+          if (!res.ok || !profile || typeof profile.user_id !== "string" ||
+              profile.user_id.indexOf("amzn1.") !== 0) return false;
+          return crypto.subtle.digest("SHA-256",
+            new TextEncoder().encode("lwa-user:" + profile.user_id))
+            .then(function (digest) {
+              var hex = Array.prototype.map.call(new Uint8Array(digest), function (b) {
+                return b.toString(16).padStart(2, "0");
+              }).join("");
+              return finishSession(stored, profile.user_id, hex);
+            });
         });
+      }).catch(function () { return false; });
     }
     function logout(message) {
       stopCamera();
@@ -619,7 +635,7 @@
           return tokenRes.json().catch(function () { return null; }).then(function (tokenJson) {
             if (!tokenRes.ok || !tokenJson || !tokenJson.access_token) {
               render();
-              showNotice("err", "Amazonからアクセストークンを取得できませんでした。クライアントIDと、セキュリティプロファイルのリダイレクトURL登録を確認してください。");
+              showNotice("err", "Amazonからアクセストークンを取得できませんでした。もう一度お試しください。");
               return;
             }
             var stored = {
@@ -636,7 +652,7 @@
               } else {
                 sessionStorage.removeItem(TOKEN_KEY);
                 render();
-                showNotice("err", "Amazonログインを確認できませんでした。API側のクライアントID設定も確認してください。");
+                showNotice("err", "Amazonログインを確認できませんでした。もう一度お試しください。");
               }
             });
           });
@@ -670,7 +686,7 @@
     }
     function startLogin() {
       var clientId = effectiveClientId();
-      if (!clientIdReady(clientId) || !apiBaseReady(effectiveApiBase())) return;
+      if (!clientIdReady(clientId)) return;
       var verifier = randomUrlSafe(64);
       var oauthState = randomUrlSafe(32);
       var returnUrl = redirectUri();
@@ -705,15 +721,8 @@
        認証画面
        ================================================================ */
     function renderAuth() {
-      var clientId = effectiveClientId();
-      var apiBase = effectiveApiBase();
-      var ready = clientIdReady(clientId) && apiBaseReady(apiBase);
-      var baked = !!(CONFIG.clientId && CONFIG.apiBaseUrl);
-      var returnUrl = redirectUri();
-      var origin = window.location.origin;
-      var onHttps = origin.indexOf("https://") === 0;
-      var returnUrlShown = onHttps ? returnUrl : "（GitHub PagesのURLで開くと表示されます）";
-      var originShown = onHttps ? origin : "（GitHub PagesのURLで開くと表示されます）";
+      var ready = clientIdReady(effectiveClientId());
+      var apiReady = apiBaseReady(effectiveApiBase());
       el("app").innerHTML =
         '<div class="auth-wrap">' +
           "<h1>2段階認証コードを、<br>Echoの画面に表示する</h1>" +
@@ -725,7 +734,9 @@
           '<div class="card">' +
             '<button type="button" class="primary big" id="loginBtn"' + (ready ? "" : " disabled") + ">Login with Amazon</button>" +
             (ready ? "" :
-              '<p class="small dim" style="margin-top:8px">先に下の「運営者向け設定」で、Login with Amazon のクライアントIDとAPIのURLを入れてください。（公開時には運営者が設定済みの状態で配布します。）</p>') +
+              '<p class="small dim" style="margin-top:8px">現在ログインできません。しばらくしてから、もう一度お試しください。</p>') +
+            (ready && !apiReady ?
+              '<p class="small dim" style="margin-top:8px">現在はログインの確認のみできます。登録の保存は準備中です。</p>' : "") +
             '<a id="loginFallback" class="hidden" href="#" target="_blank" rel="noreferrer" style="display:block;text-align:center;margin-top:12px">Amazonログイン画面を開く</a>' +
             '<p class="tiny dim" style="margin-top:12px">要求する権限は <span class="code-font">profile:user_id</span>（IDだけ）です。' +
             "名前・メールアドレス・住所は受け取りません。アクセストークンはこのタブの中だけに置き、" +
@@ -742,73 +753,22 @@
               "管理者用の閲覧画面はありませんが、その点はご承知おきください。</li>" +
             "</ul>" +
           "</div>" +
-
-          '<details class="card" id="operatorSettings"' + (ready ? "" : " open") + ">" +
-            "<summary>運営者向け設定（クライアントID／API URL）</summary>" +
-            '<div class="card-body stack">' +
-              (baked
-                ? '<p class="small dim">クライアントIDとAPIのURLは、このページに埋め込み済みです（公開用の状態）。下の入力は使われません。</p>'
-                : '<p class="small dim">ここで入れた値はこのブラウザにだけ保存されます（テスト用）。一般公開する前に、HTML先頭のCONFIGへ同じ値を埋め込んでください。利用者全員が同じ値を使います。</p>') +
-              "<div>" +
-                '<label class="field" for="cfgClientId">Login with Amazon クライアントID</label>' +
-                '<input id="cfgClientId" class="code-font" value="' + esc(clientId) + '" placeholder="amzn1.application-oa2-client.……" autocomplete="off" autocapitalize="none" spellcheck="false"' + (CONFIG.clientId ? " disabled" : "") + ">" +
-                '<span class="hint">クライアントIDは公開IDで、秘密情報ではありません（シークレットは入力しないでください）。</span>' +
-              "</div>" +
-              "<div>" +
-                '<label class="field" for="cfgApiBase">APIのURL（Lambda関数URL）</label>' +
-                '<input id="cfgApiBase" class="code-font" value="' + esc(apiBase) + '" placeholder="https://xxxxxxxx.lambda-url.ap-northeast-1.on.aws" autocomplete="off" autocapitalize="none" spellcheck="false"' + (CONFIG.apiBaseUrl ? " disabled" : "") + ">" +
-                '<span class="hint">登録データの保存先（Lambda + DynamoDB）です。Lambdaコードと配置手順は、ログイン後の「Alexaへのつなぎ方」からダウンロードできます。</span>' +
-              "</div>" +
-              '<div class="row"><button type="button" class="primary" id="cfgSave">保存する</button></div>' +
-
-              '<div class="divider small dim stack">' +
-                "<p>Amazon Developer Console で Login with Amazon のセキュリティプロファイルを作成し、次の2つを登録してください。" +
-                "Amazonは <span class=\"code-font\">https://</span> のURLしか受け付けないため、この登録画面はGitHub Pagesなどの公開https URLに置く必要があります。</p>" +
-                "<div>" +
-                  '<span class="field">Allowed Return URLs（リダイレクト先）</span>' +
-                  '<div class="row"><input id="returnUrlInput" class="code-font" readonly value="' + esc(returnUrlShown) + '" aria-label="Allowed Return URLsに登録するURL">' +
-                  '<button type="button" id="copyReturnUrl"' + (onHttps ? "" : " disabled") + '>コピー</button></div>' +
-                "</div>" +
-                "<div>" +
-                  '<span class="field">Allowed JavaScript Origins</span>' +
-                  '<div class="row"><input id="originInput" class="code-font" readonly value="' + esc(originShown) + '" aria-label="Allowed JavaScript Originsに登録するオリジン">' +
-                  '<button type="button" id="copyOrigin"' + (onHttps ? "" : " disabled") + '>コピー</button></div>' +
-                "</div>" +
-                '<p class="tiny">上の値は、今このページを開いている場所から決まります。公開先のURLで開いて、その値を写してください。' +
-                "公式ドキュメント：" +
-                '<a href="https://developer.amazon.com/docs/login-with-amazon/authorization-code-grant.html" target="_blank" rel="noreferrer">Authorization Code Grant</a>／' +
-                '<a href="https://developer.amazon.com/docs/login-with-amazon/customer-profile.html" target="_blank" rel="noreferrer">Customer Profile</a></p>' +
-              "</div>" +
-            "</div>" +
-          "</details>" +
         "</div>";
 
       el("loginBtn").addEventListener("click", startLogin);
-      el("cfgSave").addEventListener("click", function () {
-        var cid = el("cfgClientId").value.trim();
-        var api = el("cfgApiBase").value.trim().replace(/\/+$/, "");
-        if (cid && !clientIdReady(cid)) { showNotice("err", "クライアントIDの形式が違います。"); return; }
-        if (api && !apiBaseReady(api)) { showNotice("err", "APIのURLは https:// で始まるURLを入れてください。"); return; }
-        if (!CONFIG.clientId) {
-          if (cid) localStorage.setItem(CLIENT_ID_KEY, cid); else localStorage.removeItem(CLIENT_ID_KEY);
-        }
-        if (!CONFIG.apiBaseUrl) {
-          if (api) localStorage.setItem(API_BASE_KEY, api); else localStorage.removeItem(API_BASE_KEY);
-        }
-        render();
-        showNotice("ok", "設定をこのブラウザに保存しました。");
-      });
-      el("copyReturnUrl").addEventListener("click", function () { copyText(returnUrl, "リダイレクトURL"); });
-      el("copyOrigin").addEventListener("click", function () { copyText(origin, "オリジン"); });
-      ["returnUrlInput", "originInput"].forEach(function (id) {
-        el(id).addEventListener("focus", function (e) { e.target.select(); });
-      });
     }
 
     /* ================================================================
        メイン画面
        ================================================================ */
     function loadEntries() {
+      if (!apiBaseReady(effectiveApiBase())) {
+        state.entries = [];
+        state.entriesLoading = false;
+        state.entriesError = null;
+        renderMain();
+        return;
+      }
       state.entriesLoading = true;
       state.entriesError = null;
       renderMain();
@@ -949,6 +909,8 @@
         body = '<p style="color:var(--danger)">' + esc(state.entriesError) + "</p>" +
           '<div class="row"><button type="button" id="retryLoad">再読み込み</button>' +
           '<button type="button" id="relogin">ログインし直す</button></div>';
+      } else if (!apiBaseReady(effectiveApiBase())) {
+        body = '<p class="dim">ログインできています。登録の保存機能は準備中のため、項目の保存はまだできません。</p>';
       } else if (state.entries.length === 0) {
         body = '<p class="dim">まだ登録がありません。下の「追加する」からQRを読み取ってください。' +
           "Google Authenticator のエクスポートQRなら、まとめて取り込めます。</p>";
@@ -1104,10 +1066,12 @@
         '<div class="card-body">' +
           '<ul style="list-style:none;margin:0;padding:0" class="stack">' + items + "</ul>" +
           '<div class="row" style="margin-top:12px">' +
-            '<button type="button" class="primary" id="savePending">暗号化して保存する</button>' +
+            '<button type="button" class="primary" id="savePending"' + (apiBaseReady(effectiveApiBase()) ? "" : " disabled") + '>暗号化して保存する</button>' +
             '<button type="button" id="discardPending">破棄する</button>' +
           "</div>" +
-          '<p class="tiny dim" style="margin-top:8px">保存時にブラウザ内で暗号化します。サーバーに送られるのは暗号文だけで、あなたのAmazonアカウント分として分けて保存されます。</p>' +
+          (apiBaseReady(effectiveApiBase())
+            ? '<p class="tiny dim" style="margin-top:8px">保存時にブラウザ内で暗号化します。サーバーに送られるのは暗号文だけで、あなたのAmazonアカウント分として分けて保存されます。</p>'
+            : '<p class="tiny dim" style="margin-top:8px">登録の保存機能は準備中です。読み取った内容はこの画面を閉じると消えます。</p>') +
         "</div></details>";
     }
     function bindPendingSection() {
@@ -1463,11 +1427,11 @@
           '<ol class="tight">' +
             "<li>この登録画面をGitHub Pagesに置き、そのhttps URLをセキュリティプロファイルのAllowed Return URLs／Allowed JavaScript Originsに登録する。</li>" +
             "<li>DynamoDBテーブル TwoFactorEntries（PK: ownerHash / SK: callName、オンデマンド）を作る。</li>" +
-            "<li>登録API用Lambdaに下のコードを置き、関数URLを有効化（CORS許可）。環境変数 LWA_CLIENT_ID と ALLOWED_ORIGIN を設定し、そのURLをこの画面の設定／CONFIGに入れる。</li>" +
+            "<li>登録API用Lambdaに下のコードを置き、関数URLを有効化（CORS許可）。環境変数 LWA_CLIENT_ID と ALLOWED_ORIGIN を設定し、そのURLをHTML先頭のCONFIG（apiBaseUrl）に書いて再公開する。</li>" +
             "<li>カスタムスキルを作り、対話モデルを入れてAPLを有効化する。</li>" +
             "<li>アカウント連携を設定する（認可URI：amazon.com/ap/oa、トークンURI：api.amazon.com/auth/o2/token、スコープ：profile:user_id、クライアントID／シークレットはセキュリティプロファイルのもの）。</li>" +
             "<li>スキル用Lambdaに下のコードを置き、DynamoDBの権限だけを付けてスキルのエンドポイントに接続する。</li>" +
-            "<li>動作確認後、HTML先頭のCONFIGにクライアントIDとAPI URLを埋め込んで再公開し、ストアへ公開申請する。</li>" +
+            "<li>動作確認後、ストアへ公開申請する（クライアントIDはHTML先頭のCONFIGに埋め込み済み）。</li>" +
           "</ol>" +
           '<div class="row">' +
             '<button type="button" id="dlRegistrationLambda">登録API用Lambdaを保存</button>' +
@@ -1563,7 +1527,6 @@
        データと設定
        ================================================================ */
     function dataSectionHtml() {
-      var baked = !!(CONFIG.clientId && CONFIG.apiBaseUrl);
       return '<details class="card"><summary>データと設定</summary><div class="card-body">' +
         '<div class="small dim stack">' +
           "<div>" +
@@ -1581,16 +1544,6 @@
             "<p>今ログイン中のAmazonアカウント分の登録だけが消えます。他のユーザーの分には影響しません。元に戻せません。</p>" +
             '<div id="deleteAllArea"><button type="button" class="danger" id="deleteAllBtn"' +
               (state.entries.length === 0 ? " disabled" : "") + ">全削除の手続きへ（" + state.entries.length + "件）</button></div>" +
-          "</div>" +
-          '<div class="divider">' +
-            '<h3 style="color:var(--text)">運営者向け設定</h3>' +
-            "<p>クライアントID：<span class=\"code-font\">" + esc(state.auth.clientId) + "</span><br>" +
-            "APIのURL：<span class=\"code-font\">" + esc(effectiveApiBase()) + "</span><br>" +
-            (baked
-              ? "どちらもページに埋め込み済みです（公開用の状態）。"
-              : "どちらもこのブラウザの設定です。一般公開前にHTML先頭のCONFIGへ埋め込んでください。") +
-            "別のAmazon開発者アカウントのプロファイルに変えるとuser_id自体が変わるため、既存の登録は引き継げません。</p>" +
-            (baked ? "" : '<button type="button" id="clearConfigBtn">設定を消してログアウトする</button>') +
           "</div>" +
           '<div class="divider">' +
             '<button type="button" id="logoutBtn2">ログアウト</button>' +
@@ -1620,12 +1573,6 @@
             showNotice("err", err.message);
           });
         });
-      });
-      var clearBtn = el("clearConfigBtn");
-      if (clearBtn) clearBtn.addEventListener("click", function () {
-        localStorage.removeItem(CLIENT_ID_KEY);
-        localStorage.removeItem(API_BASE_KEY);
-        logout("クライアントIDとAPIのURLの設定を消しました。新しい設定を入れてログインし直してください。");
       });
       var logout2 = el("logoutBtn2");
       if (logout2) logout2.addEventListener("click", function () { logout(); });
@@ -2181,7 +2128,8 @@ exports.handler = async (event) => {
    - IAM：このテーブルへの dynamodb:Query/PutItem/GetItem/UpdateItem/DeleteItem のみ。
    - 関数URLを有効化（認証タイプ NONE。CORSはコード側で返す。
      関数URL側のCORS設定は無効のままでよい）。
-   - 関数URLを登録画面の「運営者向け設定」のAPI URLに入れてログイン確認。
+   - 関数URLを index.html 先頭のCONFIG（apiBaseUrl）に書いて再公開し、
+     ログインと保存を確認する（それまではログイン確認のみで保存はできない）。
 5. Alexa Developer Console でカスタムスキルを作成（呼び出し名：認証コード）。
    対話モデルに interaction-model.json を貼り付けてビルドし、APLを有効化する。
 6. スキルのアカウント連携を設定する（認可コード付与）:
@@ -2195,9 +2143,9 @@ exports.handler = async (event) => {
    - スキルのエンドポイントに接続する。
 8. 動作確認（登録画面でログイン→追加→Alexaアプリでスキル有効化＋アカウント連携
    →「アレクサ、認証コードで〇〇を見せて」）。
-9. 一般公開の前に、index.html 先頭の CONFIG にクライアントIDとAPIのURLを
-   埋め込んで再公開する（埋め込まないと、一般の利用者のブラウザでは設定が空で
-   ログインできない）。その後ストアへ公開申請する。
+9. クライアントIDは index.html 先頭のCONFIGに埋め込み済み。APIのURLも
+   同じCONFIGに書いて再公開済みであることを確認し、ストアへ公開申請する。
+   公開ページに設定画面は無い（設定はCONFIGだけ）。
 
 ## APIの契約（登録画面 ↔ 登録API用Lambda）
 - POST <関数URL>、JSONボディ {action, clientId, accessToken, ...}

@@ -219,7 +219,7 @@
        ================================================================ */
     var CONFIG = {
       clientId: "amzn1.application-oa2-client.80499e7f7c844564aa56b3b86b1003e2",
-      apiBaseUrl: ""  // 例: "https://xxxxxxxx.lambda-url.ap-northeast-1.on.aws"
+      apiBaseUrl: "https://detteiu-2fa.loca.lt"
     };
 
     /* ---------- storage keys ----------
@@ -494,7 +494,7 @@
       var body = Object.assign({ action: action }, payload || {});
       return fetch(base, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Bypass-Tunnel-Reminder": "1" },
         body: JSON.stringify(body)
       }).then(function (res) {
         return res.json().catch(function () { return null; }).then(function (json) {

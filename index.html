@@ -1,0 +1,2221 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="2段階認証コードをAmazon Echo Showの画面に表示するスキルの登録画面。ログインはLogin with Amazonのみ。" />
+    <link rel="icon" href="data:," />
+    <title>2FA登録</title>
+    <style>
+      /* Echo-screen dark: this page is a companion to a dark Echo Show
+         display, and codes are read at a glance. Same palette as the
+         skill's APL screen. */
+      :root {
+        color-scheme: dark;
+        --bg: #0b1220;
+        --surface: #131c2e;
+        --surface-alt: #1a2740;
+        --text: #e8eef7;
+        --dim: #93a4bd;
+        --border: #263550;
+        --accent: #38e1ff;
+        --on-accent: #04222b;
+        --warn: #ffb454;
+        --danger: #ff7a7a;
+        --ok: #5eeaa0;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+          "Yu Gothic UI", system-ui, sans-serif;
+        line-height: 1.6;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      main { max-width: 1024px; margin: 0 auto; padding: 0 16px 40px; }
+      h1 { font-size: 26px; line-height: 1.35; margin: 0 0 12px; }
+      h2 { font-size: 16px; margin: 0 0 8px; }
+      h3 { font-size: 15px; margin: 0 0 4px; }
+      p { margin: 0 0 12px; }
+      a { color: var(--accent); }
+      .dim { color: var(--dim); }
+      .small { font-size: 13px; }
+      .tiny { font-size: 12px; }
+      .code-font {
+        font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.06em;
+        word-break: break-all;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 16px;
+        margin-top: 16px;
+      }
+      details.card { padding: 0; }
+      details.card > summary {
+        cursor: pointer;
+        padding: 12px 16px;
+        font-weight: 600;
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+      }
+      details.card > .card-body { padding: 0 16px 16px; }
+      button, select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 40px; }
+      button {
+        font: inherit;
+        border-radius: 12px;
+        padding: 8px 16px;
+        cursor: pointer;
+        border: 1px solid var(--border);
+        background: var(--surface-alt);
+        color: var(--text);
+      }
+      button:disabled { opacity: 0.4; cursor: default; }
+      button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--on-accent);
+        font-weight: 700;
+      }
+      button.danger { border-color: var(--danger); color: var(--danger); background: transparent; }
+      button.big { width: 100%; font-size: 18px; padding: 12px 16px; }
+      input, select, textarea {
+        font: inherit;
+        width: 100%;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--text);
+        padding: 8px 12px;
+        outline: none;
+      }
+      input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+      input[type="checkbox"] { width: 20px; height: 20px; flex: none; margin-top: 3px; }
+      label.field { display: block; font-size: 14px; font-weight: 500; margin-bottom: 4px; }
+      .hint { display: block; font-size: 12px; color: var(--dim); margin-top: 4px; line-height: 1.5; }
+      .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+      .row > input { flex: 1; min-width: 0; width: auto; }
+      .stack > * + * { margin-top: 12px; }
+      .notice {
+        margin-top: 16px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 12px 16px;
+        font-size: 14px;
+      }
+      .notice.err { border-color: var(--danger); color: var(--danger); }
+      .notice.ok { border-color: var(--ok); color: var(--ok); }
+      .notice.info { color: var(--dim); }
+      .notice button { float: right; min-height: 32px; padding: 0 8px; border: none; background: none; color: var(--dim); }
+      .warn-box {
+        border: 1px solid var(--warn);
+        color: var(--warn);
+        border-radius: 12px;
+        padding: 8px 12px;
+        font-size: 14px;
+      }
+      ul.tight, ol.tight { margin: 4px 0; padding-left: 20px; }
+      ul.tight li, ol.tight li { margin: 4px 0; }
+      .auth-wrap { max-width: 576px; margin: 0 auto; padding-top: 32px; }
+      .main-grid { display: grid; gap: 16px; margin-top: 16px; }
+      @media (min-width: 1024px) {
+        .main-grid { grid-template-columns: 1fr 420px; align-items: start; }
+        .preview-col { position: sticky; top: 16px; order: 2; }
+        .list-col { order: 1; }
+      }
+      .entry-btn {
+        width: 100%;
+        text-align: left;
+        background: var(--bg);
+        padding: 8px 12px;
+      }
+      .entry-btn[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-alt); }
+      .entry-btn .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+      .entry-btn .issuer { font-weight: 600; }
+      .echo {
+        overflow: hidden;
+        border-radius: 28px;
+        border: 1px solid var(--border);
+        background: #000;
+        box-shadow: 0 0 40px rgba(56, 225, 255, 0.12);
+      }
+      .echo-screen {
+        aspect-ratio: 16 / 10;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+      }
+      .echo-code { font-size: clamp(44px, 11vw, 72px); font-weight: 700; color: #fff; line-height: 1.1; margin: 8px 0; }
+      .echo-bar { height: 4px; background: linear-gradient(to right, transparent, var(--accent), transparent); }
+      .remain-bar { height: 6px; width: 75%; overflow: hidden; border-radius: 999px; background: var(--surface-alt); margin-top: 8px; }
+      .remain-fill { height: 100%; border-radius: 999px; background: var(--accent); }
+      .remain-fill.low { background: var(--warn); }
+      .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+      .tabs button { padding: 8px 4px; font-size: 14px; border-radius: 8px; }
+      .tabs button[aria-selected="true"] { background: var(--accent); color: var(--on-accent); font-weight: 700; border-color: var(--accent); }
+      .camera-wrap { position: relative; overflow: hidden; border-radius: 16px; background: #000; margin-top: 12px; }
+      .camera-wrap video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+      .camera-frame {
+        position: absolute; inset: 18%;
+        border: 2px solid rgba(56, 225, 255, 0.7);
+        border-radius: 16px;
+        pointer-events: none;
+      }
+      .camera-off {
+        position: absolute; inset: 0;
+        display: flex; align-items: center; justify-content: center;
+        color: var(--dim); font-size: 14px;
+      }
+      table.map { width: 100%; border-collapse: collapse; font-size: 14px; }
+      table.map th, table.map td { text-align: left; padding: 8px 12px; border-top: 1px solid var(--border); vertical-align: top; }
+      table.map thead th { background: var(--surface-alt); border-top: none; }
+      .table-wrap { overflow: hidden; border: 1px solid var(--border); border-radius: 12px; }
+      .divider { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 16px; }
+      .grid2 { display: grid; gap: 12px; }
+      @media (min-width: 640px) { .grid2 { grid-template-columns: 1fr 1fr; } }
+      .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+      .check-row { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+      .hidden { display: none !important; }
+      footer { max-width: 576px; margin: 24px auto 0; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="notice" class="notice hidden" role="status" aria-live="polite"></div>
+      <div id="app"><p class="dim" style="padding:64px 0;text-align:center">読み込み中…</p></div>
+      <footer class="tiny dim">
+        運営：でっちう ／
+        <a href="https://detteiu2001.github.io/alexa-2fa-privacy/privacy.txt" target="_blank" rel="noreferrer">プライバシーポリシー</a>
+      </footer>
+    </main>
+
+    <!-- QR decoding fallback for browsers without BarcodeDetector (Safari/Firefox). -->
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+    <script>
+    "use strict";
+    /* ================================================================
+       2FA登録 — GitHub Pages版（静的サイト）
+       このファイル1つで完結します。GitHub Pagesにそのまま置けます。
+       保存先は Lambda（関数URL）+ DynamoDB です。APIの契約と
+       Lambdaコードは、ログイン後の「Alexaへのつなぎ方」から
+       ダウンロードできます。
+
+       運営者向け：一般公開する前に、下のCONFIGへ
+       クライアントIDとAPIのURLを埋め込んでください。
+       空の間は、このブラウザの「運営者向け設定」で入れた値を使います
+       （テスト用。一般の利用者のブラウザには入っていないため、
+       埋め込みが必須です）。クライアントIDは公開IDです。
+       シークレットは絶対に書かないでください。
+       ================================================================ */
+    var CONFIG = {
+      clientId: "",   // 例: "amzn1.application-oa2-client.xxxxxxxxxxxxxxxx"
+      apiBaseUrl: ""  // 例: "https://xxxxxxxx.lambda-url.ap-northeast-1.on.aws"
+    };
+
+    /* ---------- storage keys ----------
+       クライアントID／API URL：公開設定なのでこのブラウザに保存（テスト用）。
+       アクセストークン：このタブのsessionStorageだけ。約1時間で失効。
+       登録データ・秘密鍵：ブラウザには保存しない（DynamoDBに暗号文のみ）。 */
+    var CLIENT_ID_KEY = "2fa-lwa-client-id";
+    var API_BASE_KEY = "2fa-api-base-url";
+    var PENDING_KEY = "2fa-lwa-pending-auth";
+    var TOKEN_KEY = "2fa-lwa-access-token";
+
+    function effectiveClientId() {
+      return CONFIG.clientId || localStorage.getItem(CLIENT_ID_KEY) || "";
+    }
+    function effectiveApiBase() {
+      return (CONFIG.apiBaseUrl || localStorage.getItem(API_BASE_KEY) || "").replace(/\/+$/, "");
+    }
+    function clientIdReady(id) { return /^[A-Za-z0-9._-]{10,128}$/.test(id || ""); }
+    function apiBaseReady(url) {
+      return /^https:\/\/[^\s]+$/.test(url || "") || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url || "");
+    }
+    function redirectUri() { return window.location.origin + window.location.pathname; }
+
+    /* ---------- small utils ---------- */
+    function esc(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function el(id) { return document.getElementById(id); }
+    var noticeTimer = null;
+    function showNotice(kind, msg) {
+      var box = el("notice");
+      box.className = "notice " + kind;
+      box.innerHTML = esc(msg) + '<button type="button" aria-label="お知らせを閉じる" id="noticeClose">×</button>';
+      el("noticeClose").addEventListener("click", function () { box.className = "notice hidden"; });
+      if (noticeTimer) clearTimeout(noticeTimer);
+      if (kind === "ok") noticeTimer = setTimeout(function () { box.className = "notice hidden"; }, 6000);
+      box.scrollIntoView({ block: "nearest" });
+    }
+    function copyText(text, label) {
+      if (!navigator.clipboard) { showNotice("err", "コピーできませんでした。選択してコピーしてください。"); return; }
+      navigator.clipboard.writeText(text)
+        .then(function () { showNotice("ok", label + "をコピーしました。"); })
+        .catch(function () { showNotice("err", "コピーできませんでした。長押し／選択してコピーしてください。"); });
+    }
+    function downloadText(filename, text, type) {
+      var blob = new Blob([text], { type: type || "text/plain;charset=utf-8" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+
+    /* ================================================================
+       TOTP/HOTP, otpauth解析, 秘密鍵の暗号化
+       ログインはLogin with Amazonのみ。秘密鍵はブラウザ内で
+       user_id由来の鍵（PBKDF2 210k回）でAES-GCM暗号化してから送る。
+       サーバー（DynamoDB）には暗号文しか置かれない。
+       スキル側Lambdaもアカウント連携トークンからuser_idを得て
+       同じ鍵を導出して復号する（KMSや手作業の移行は不要）。
+       ================================================================ */
+    var B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    function base32Decode(str) {
+      var clean = String(str).toUpperCase().replace(/[\s-]/g, "").replace(/=+$/, "");
+      if (!clean || /[^A-Z2-7]/.test(clean)) throw new Error("秘密鍵がBase32形式ではありません");
+      var bits = 0, value = 0, out = [];
+      for (var i = 0; i < clean.length; i++) {
+        value = (value << 5) | B32.indexOf(clean[i]); bits += 5;
+        if (bits >= 8) { out.push((value >>> (bits - 8)) & 0xff); bits -= 8; }
+      }
+      if (out.length === 0) throw new Error("秘密鍵が短すぎます");
+      return new Uint8Array(out);
+    }
+    function base32Encode(bytes) {
+      var bits = 0, value = 0, out = "";
+      for (var i = 0; i < bytes.length; i++) {
+        value = (value << 8) | bytes[i]; bits += 8;
+        while (bits >= 5) { out += B32[(value >>> (bits - 5)) & 31]; bits -= 5; }
+      }
+      if (bits > 0) out += B32[(value << (5 - bits)) & 31];
+      return out;
+    }
+    function normalizeSecret(str) {
+      var clean = String(str).toUpperCase().replace(/[\s-]/g, "").replace(/=+$/, "");
+      base32Decode(clean);
+      if (clean.length < 16) throw new Error("秘密鍵が短すぎます（16文字以上のはずです）");
+      return clean;
+    }
+    function splitLabel(label, issuerParam) {
+      var issuer = issuerParam || "", account = label || "";
+      var idx = account.indexOf(":");
+      if (idx >= 0) {
+        if (!issuer) issuer = account.slice(0, idx).trim();
+        account = account.slice(idx + 1).trim();
+      }
+      return { issuer: issuer.trim(), account: account.trim() };
+    }
+    function parseOtpAuth(uri) {
+      var u = new URL(uri.trim());
+      var type = (u.hostname || "totp").toLowerCase();
+      if (type !== "totp" && type !== "hotp") throw new Error("対応していない種類です: " + type);
+      var label = decodeURIComponent(u.pathname.replace(/^\//, ""));
+      var secret = u.searchParams.get("secret");
+      if (!secret) throw new Error("URIに秘密鍵（secret）がありません");
+      var parts = splitLabel(label, u.searchParams.get("issuer") || "");
+      var algo = (u.searchParams.get("algorithm") || "SHA1").toUpperCase().replace("-", "");
+      if (algo !== "SHA1" && algo !== "SHA256" && algo !== "SHA512") {
+        throw new Error("対応していない方式です: " + algo);
+      }
+      return [{
+        issuer: parts.issuer || "名称なし",
+        accountName: parts.account,
+        secret: normalizeSecret(secret),
+        digits: parseInt(u.searchParams.get("digits") || "6", 10) === 8 ? 8 : 6,
+        period: parseInt(u.searchParams.get("period") || "30", 10) || 30,
+        algorithm: algo,
+        kind: type,
+        counter: parseInt(u.searchParams.get("counter") || "0", 10) || 0
+      }];
+    }
+    /* Google Authenticatorエクスポート: otpauth-migration://offline?data=<base64 protobuf> */
+    function readVarint(buf, pos) {
+      var result = 0n, shift = 0n;
+      while (pos.i < buf.length) {
+        var b = buf[pos.i++];
+        result |= BigInt(b & 0x7f) << shift;
+        if (!(b & 0x80)) return result;
+        shift += 7n;
+        if (shift > 70n) break;
+      }
+      throw new Error("エクスポートデータの形式が不正です");
+    }
+    function parseOtpParameters(buf) {
+      var pos = { i: 0 };
+      var out = { secretBytes: null, name: "", issuer: "", algorithm: 0, digits: 0, type: 0, counter: 0 };
+      var dec = new TextDecoder();
+      while (pos.i < buf.length) {
+        var tag = Number(readVarint(buf, pos));
+        var field = tag >> 3, wire = tag & 7;
+        if (wire === 0) {
+          var v = readVarint(buf, pos);
+          if (field === 4) out.algorithm = Number(v);
+          else if (field === 5) out.digits = Number(v);
+          else if (field === 6) out.type = Number(v);
+          else if (field === 7) out.counter = Number(v);
+        } else if (wire === 2) {
+          var len = Number(readVarint(buf, pos));
+          var slice = buf.slice(pos.i, pos.i + len);
+          pos.i += len;
+          if (field === 1) out.secretBytes = slice;
+          else if (field === 2) out.name = dec.decode(slice);
+          else if (field === 3) out.issuer = dec.decode(slice);
+        } else if (wire === 5) { pos.i += 4; }
+        else if (wire === 1) { pos.i += 8; }
+        else throw new Error("エクスポートデータの形式が不正です");
+      }
+      return out;
+    }
+    function parseMigration(uri) {
+      var u = new URL(uri.trim());
+      var data = u.searchParams.get("data");
+      if (!data) throw new Error("エクスポートURIにdataがありません");
+      var b64 = data.replace(/-/g, "+").replace(/_/g, "/");
+      while (b64.length % 4) b64 += "=";
+      var bin = atob(b64);
+      var buf = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+      var pos = { i: 0 }, list = [];
+      while (pos.i < buf.length) {
+        var tag = Number(readVarint(buf, pos));
+        var field = tag >> 3, wire = tag & 7;
+        if (wire === 2) {
+          var len = Number(readVarint(buf, pos));
+          var slice = buf.slice(pos.i, pos.i + len);
+          pos.i += len;
+          if (field === 1) list.push(parseOtpParameters(slice));
+        } else if (wire === 0) { readVarint(buf, pos); }
+        else if (wire === 5) { pos.i += 4; }
+        else if (wire === 1) { pos.i += 8; }
+        else throw new Error("エクスポートデータの形式が不正です");
+      }
+      if (list.length === 0) throw new Error("エクスポートデータに項目がありません");
+      var algos = { 0: "SHA1", 1: "SHA1", 2: "SHA256", 3: "SHA512" };
+      return list.map(function (o) {
+        if (!o.secretBytes) throw new Error("秘密鍵のない項目が含まれています");
+        if (o.algorithm === 4) throw new Error("MD5方式の項目には対応していません");
+        var parts = splitLabel(o.name, o.issuer);
+        return {
+          issuer: parts.issuer || "名称なし",
+          accountName: parts.account,
+          secret: base32Encode(o.secretBytes),
+          digits: o.digits === 2 ? 8 : 6,
+          period: 30,
+          algorithm: algos[o.algorithm] || "SHA1",
+          kind: o.type === 1 ? "hotp" : "totp",
+          counter: o.counter || 0
+        };
+      });
+    }
+    function parseAnyUri(text) {
+      var t = String(text).trim();
+      if (/^otpauth-migration:\/\//i.test(t)) return parseMigration(t);
+      if (/^otpauth:\/\//i.test(t)) return parseOtpAuth(t);
+      throw new Error("otpauth:// または otpauth-migration:// で始まるQRではありません");
+    }
+    function hotp(secretB32, counter, digits, algorithm) {
+      var keyBytes = base32Decode(secretB32);
+      var msg = new ArrayBuffer(8);
+      var view = new DataView(msg);
+      view.setUint32(0, Math.floor(counter / 4294967296));
+      view.setUint32(4, counter >>> 0);
+      var hashName = algorithm === "SHA256" ? "SHA-256" : algorithm === "SHA512" ? "SHA-512" : "SHA-1";
+      return crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: hashName }, false, ["sign"])
+        .then(function (key) { return crypto.subtle.sign("HMAC", key, msg); })
+        .then(function (sigBuf) {
+          var sig = new Uint8Array(sigBuf);
+          var offset = sig[sig.length - 1] & 0x0f;
+          var binary = ((sig[offset] & 0x7f) << 24) | (sig[offset + 1] << 16) |
+            (sig[offset + 2] << 8) | sig[offset + 3];
+          return String(binary % Math.pow(10, digits)).padStart(digits, "0");
+        });
+    }
+    function formatCode(code) {
+      if (code.length === 6) return code.slice(0, 3) + " " + code.slice(3);
+      if (code.length === 8) return code.slice(0, 4) + " " + code.slice(4);
+      return code;
+    }
+    function maskSecret(secret) {
+      if (secret.length <= 8) return "••••••••";
+      return secret.slice(0, 4) + " •••• •••• " + secret.slice(-4);
+    }
+    function bytesToBase64(bytes) {
+      var bin = "";
+      for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+    function base64ToBytes(b64) {
+      var bin = atob(b64);
+      var out = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+    /* user_idから暗号化鍵を導出する。鍵自体はタブの外に出ず、保存もしない。
+       同じAmazonアカウントなら毎回同じ鍵になるので、覚えるパスワードは無い。
+       スキル側Lambdaも同じ手順（salt・回数・ハッシュ）で導出する。 */
+    function deriveEntryKey(userId) {
+      return crypto.subtle.importKey("raw", new TextEncoder().encode(userId), "PBKDF2", false, ["deriveKey"])
+        .then(function (material) {
+          return crypto.subtle.deriveKey(
+            { name: "PBKDF2", salt: new TextEncoder().encode("2fa-entry-key-v1"), iterations: 210000, hash: "SHA-256" },
+            material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+        });
+    }
+    function encryptSecret(key, secret) {
+      var iv = crypto.getRandomValues(new Uint8Array(12));
+      return crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, new TextEncoder().encode(secret))
+        .then(function (cipher) {
+          return { ciphertext: bytesToBase64(new Uint8Array(cipher)), iv: bytesToBase64(iv) };
+        });
+    }
+    function decryptSecret(key, ciphertext, iv) {
+      return crypto.subtle.decrypt({ name: "AES-GCM", iv: base64ToBytes(iv) }, key, base64ToBytes(ciphertext))
+        .then(function (plain) { return new TextDecoder().decode(plain); });
+    }
+
+    /* ================================================================
+       バックエンドAPI（Lambda関数URL + DynamoDB）
+       POST {apiBaseUrl} にJSON {action, clientId, accessToken, ...}。
+       Lambdaは毎回Amazonにトークンを検証させ、user_idのハッシュ
+       （ownerHash）で自分の分だけに絞る。生のuser_id・トークンは
+       保存しない。応答は {ok:true, ...} / {ok:false, error}。
+       ================================================================ */
+    function apiCall(action, payload) {
+      var base = effectiveApiBase();
+      if (!apiBaseReady(base)) {
+        return Promise.reject(new Error("APIのURLが設定されていません。運営者向け設定を確認してください。"));
+      }
+      var body = Object.assign({ action: action }, payload || {});
+      return fetch(base, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }).then(function (res) {
+        return res.json().catch(function () { return null; }).then(function (json) {
+          if (!json || typeof json.ok !== "boolean") {
+            throw new Error("サーバーから正しい応答がありませんでした（HTTP " + res.status + "）。APIのURLとLambdaの設定を確認してください。");
+          }
+          return json;
+        });
+      }, function () {
+        throw new Error("サーバーに接続できませんでした。APIのURLと、Lambda関数URLのCORS設定を確認してください。");
+      });
+    }
+
+    /* ---------- state ---------- */
+    var state = {
+      auth: null,        // {clientId, accessToken, userId, ownerHash, expiresAt}
+      cryptoKey: null,
+      entries: [],       // decrypted: {..., secret|null}
+      entriesLoading: false,
+      entriesError: null,
+      selectedCallName: null,
+      pending: [],       // parsed, not yet saved
+      secretVisible: false,
+      confirmDelete: false,
+      addTab: "camera"
+    };
+    function authPayload() {
+      return { clientId: state.auth.clientId, accessToken: state.auth.accessToken };
+    }
+    function selectedEntry() {
+      for (var i = 0; i < state.entries.length; i++) {
+        if (state.entries[i].callName === state.selectedCallName) return state.entries[i];
+      }
+      return state.entries[0] || null;
+    }
+
+    /* ================================================================
+       Login with Amazon（認可コード + PKCE、スコープ profile:user_id）
+       ================================================================ */
+    function base64Url(bytes) {
+      return bytesToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+    function randomUrlSafe(length) {
+      var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+      var bytes = crypto.getRandomValues(new Uint8Array(length));
+      var out = "";
+      for (var i = 0; i < bytes.length; i++) out += alphabet[bytes[i] % alphabet.length];
+      return out;
+    }
+    function pkceChallenge(verifier) {
+      return crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))
+        .then(function (digest) { return base64Url(new Uint8Array(digest)); });
+    }
+    function establishSession(stored) {
+      return apiCall("verifyLogin", { clientId: stored.clientId, accessToken: stored.accessToken })
+        .then(function (res) {
+          if (!res.ok) return false;
+          state.auth = {
+            clientId: stored.clientId,
+            accessToken: stored.accessToken,
+            userId: res.userId,
+            ownerHash: res.ownerHash,
+            expiresAt: stored.expiresAt
+          };
+          return deriveEntryKey(res.userId).then(function (key) {
+            state.cryptoKey = key;
+            return true;
+          });
+        });
+    }
+    function logout(message) {
+      stopCamera();
+      sessionStorage.removeItem(TOKEN_KEY);
+      state.auth = null; state.cryptoKey = null;
+      state.entries = []; state.pending = []; state.selectedCallName = null;
+      render();
+      showNotice("info", message ||
+        "ログアウトしました。Amazon側のログイン状態はそのままなので、次回は同じアカウントでそのまま入れることがあります。別のAmazonアカウントを使う場合は、Amazon側でアカウントを切り替えてからログインしてください。");
+    }
+    function boot() {
+      var params = new URLSearchParams(window.location.search);
+      var code = params.get("code");
+      var oauthState = params.get("state");
+      var oauthError = params.get("error");
+      if (code || oauthError) {
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+      if (oauthError) {
+        render();
+        showNotice("err", "Amazonログインがキャンセルされたか、エラーになりました。もう一度お試しください。");
+        return;
+      }
+      if (code) {
+        var raw = localStorage.getItem(PENDING_KEY);
+        localStorage.removeItem(PENDING_KEY);
+        var pending = null;
+        try { pending = raw ? JSON.parse(raw) : null; } catch (e) { pending = null; }
+        if (!pending || pending.state !== oauthState || Date.now() - pending.createdAt > 10 * 60 * 1000) {
+          render();
+          showNotice("err", "ログインの確認に失敗しました。最初からログインし直してください。");
+          return;
+        }
+        fetch("https://api.amazon.com/auth/o2/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            grant_type: "authorization_code",
+            code: code,
+            redirect_uri: pending.redirectUri,
+            client_id: pending.clientId,
+            code_verifier: pending.verifier
+          })
+        }).then(function (tokenRes) {
+          return tokenRes.json().catch(function () { return null; }).then(function (tokenJson) {
+            if (!tokenRes.ok || !tokenJson || !tokenJson.access_token) {
+              render();
+              showNotice("err", "Amazonからアクセストークンを取得できませんでした。クライアントIDと、セキュリティプロファイルのリダイレクトURL登録を確認してください。");
+              return;
+            }
+            var stored = {
+              accessToken: tokenJson.access_token,
+              expiresAt: Date.now() + (tokenJson.expires_in || 3600) * 1000,
+              clientId: pending.clientId
+            };
+            sessionStorage.setItem(TOKEN_KEY, JSON.stringify(stored));
+            return establishSession(stored).then(function (ok) {
+              if (ok) {
+                render();
+                showNotice("ok", "Amazonアカウントでログインしました。");
+                loadEntries();
+              } else {
+                sessionStorage.removeItem(TOKEN_KEY);
+                render();
+                showNotice("err", "Amazonログインを確認できませんでした。API側のクライアントID設定も確認してください。");
+              }
+            });
+          });
+        }).catch(function () {
+          render();
+          showNotice("err", "ログイン処理に失敗しました。再読み込みして、もう一度お試しください。");
+        });
+        return;
+      }
+      var rawToken = sessionStorage.getItem(TOKEN_KEY);
+      if (rawToken) {
+        var stored = null;
+        try { stored = JSON.parse(rawToken); } catch (e) { stored = null; }
+        if (stored && stored.expiresAt > Date.now() + 30000) {
+          establishSession(stored).then(function (ok) {
+            if (ok) { render(); loadEntries(); }
+            else {
+              sessionStorage.removeItem(TOKEN_KEY);
+              render();
+              showNotice("info", "ログインの有効期限が切れました。再度ログインしてください。");
+            }
+          }).catch(function (err) {
+            render();
+            showNotice("err", err.message);
+          });
+          return;
+        }
+        sessionStorage.removeItem(TOKEN_KEY);
+      }
+      render();
+    }
+    function startLogin() {
+      var clientId = effectiveClientId();
+      if (!clientIdReady(clientId) || !apiBaseReady(effectiveApiBase())) return;
+      var verifier = randomUrlSafe(64);
+      var oauthState = randomUrlSafe(32);
+      var returnUrl = redirectUri();
+      localStorage.setItem(PENDING_KEY, JSON.stringify({
+        state: oauthState, verifier: verifier, redirectUri: returnUrl,
+        clientId: clientId, createdAt: Date.now()
+      }));
+      pkceChallenge(verifier).then(function (challenge) {
+        var url = new URL("https://www.amazon.com/ap/oa");
+        url.searchParams.set("client_id", clientId);
+        url.searchParams.set("scope", "profile:user_id");
+        url.searchParams.set("response_type", "code");
+        url.searchParams.set("redirect_uri", returnUrl);
+        url.searchParams.set("state", oauthState);
+        url.searchParams.set("code_challenge", challenge);
+        url.searchParams.set("code_challenge_method", "S256");
+        var opened = window.open(url.toString(), "_blank");
+        if (opened) {
+          opened.opener = null;
+          showNotice("info", "新しいタブでAmazonのログイン画面を開きました。ログインが終わると、そのタブでこの画面に戻ってきます。そのタブで続けてください。");
+        } else {
+          var link = el("loginFallback");
+          if (link) { link.href = url.toString(); link.classList.remove("hidden"); }
+          showNotice("info", "新しいタブを開けませんでした。下のリンクからAmazonログインへ進んでください。");
+        }
+      }).catch(function () {
+        showNotice("err", "ログインURLを作れませんでした。再読み込みしてお試しください。");
+      });
+    }
+
+    /* ================================================================
+       認証画面
+       ================================================================ */
+    function renderAuth() {
+      var clientId = effectiveClientId();
+      var apiBase = effectiveApiBase();
+      var ready = clientIdReady(clientId) && apiBaseReady(apiBase);
+      var baked = !!(CONFIG.clientId && CONFIG.apiBaseUrl);
+      var returnUrl = redirectUri();
+      var origin = window.location.origin;
+      var onHttps = origin.indexOf("https://") === 0;
+      var returnUrlShown = onHttps ? returnUrl : "（GitHub PagesのURLで開くと表示されます）";
+      var originShown = onHttps ? origin : "（GitHub PagesのURLで開くと表示されます）";
+      el("app").innerHTML =
+        '<div class="auth-wrap">' +
+          "<h1>2段階認証コードを、<br>Echoの画面に表示する</h1>" +
+          '<p class="dim">登録画面です。ログインは <strong style="color:var(--text)">Login with Amazon のみ</strong>で、' +
+          "このアプリ側のアカウントやパスワードは作りません。" +
+          "Amazonアカウントごとに登録が分かれるので、他のユーザーのコードが見えることはありません。" +
+          "コードはEchoの画面表示だけで、読み上げません。</p>" +
+
+          '<div class="card">' +
+            '<button type="button" class="primary big" id="loginBtn"' + (ready ? "" : " disabled") + ">Login with Amazon</button>" +
+            (ready ? "" :
+              '<p class="small dim" style="margin-top:8px">先に下の「運営者向け設定」で、Login with Amazon のクライアントIDとAPIのURLを入れてください。（公開時には運営者が設定済みの状態で配布します。）</p>') +
+            '<a id="loginFallback" class="hidden" href="#" target="_blank" rel="noreferrer" style="display:block;text-align:center;margin-top:12px">Amazonログイン画面を開く</a>' +
+            '<p class="tiny dim" style="margin-top:12px">要求する権限は <span class="code-font">profile:user_id</span>（IDだけ）です。' +
+            "名前・メールアドレス・住所は受け取りません。アクセストークンはこのタブの中だけに置き、" +
+            "サーバーには保存しません。約1時間で切れるので、そのときは再ログインしてください。</p>" +
+          "</div>" +
+
+          '<div class="card small dim">' +
+            '<h2 style="color:var(--text)">保管するもの／しないもの</h2>' +
+            '<ul class="tight">' +
+              "<li>保管する：Amazonのuser_idをハッシュ化したキー、暗号化した秘密鍵、表示用のサービス名・アカウント名・呼び名だけ。</li>" +
+              "<li>保管しない：パスワード（そもそも無い）、名前、メールアドレス、生のuser_id、アクセストークン、セッション。</li>" +
+              "<li>秘密鍵はブラウザ内で暗号化してから送るため、データベースには暗号文しかありません（DB単体では復号できません）。" +
+              "ただし暗号化キーはAmazonのuser_id由来で、ログイン検証時にサーバーもuser_idを扱うため、運営者側では技術的に復号可能な設計です。" +
+              "管理者用の閲覧画面はありませんが、その点はご承知おきください。</li>" +
+            "</ul>" +
+          "</div>" +
+
+          '<details class="card" id="operatorSettings"' + (ready ? "" : " open") + ">" +
+            "<summary>運営者向け設定（クライアントID／API URL）</summary>" +
+            '<div class="card-body stack">' +
+              (baked
+                ? '<p class="small dim">クライアントIDとAPIのURLは、このページに埋め込み済みです（公開用の状態）。下の入力は使われません。</p>'
+                : '<p class="small dim">ここで入れた値はこのブラウザにだけ保存されます（テスト用）。一般公開する前に、HTML先頭のCONFIGへ同じ値を埋め込んでください。利用者全員が同じ値を使います。</p>') +
+              "<div>" +
+                '<label class="field" for="cfgClientId">Login with Amazon クライアントID</label>' +
+                '<input id="cfgClientId" class="code-font" value="' + esc(clientId) + '" placeholder="amzn1.application-oa2-client.……" autocomplete="off" autocapitalize="none" spellcheck="false"' + (CONFIG.clientId ? " disabled" : "") + ">" +
+                '<span class="hint">クライアントIDは公開IDで、秘密情報ではありません（シークレットは入力しないでください）。</span>' +
+              "</div>" +
+              "<div>" +
+                '<label class="field" for="cfgApiBase">APIのURL（Lambda関数URL）</label>' +
+                '<input id="cfgApiBase" class="code-font" value="' + esc(apiBase) + '" placeholder="https://xxxxxxxx.lambda-url.ap-northeast-1.on.aws" autocomplete="off" autocapitalize="none" spellcheck="false"' + (CONFIG.apiBaseUrl ? " disabled" : "") + ">" +
+                '<span class="hint">登録データの保存先（Lambda + DynamoDB）です。Lambdaコードと配置手順は、ログイン後の「Alexaへのつなぎ方」からダウンロードできます。</span>' +
+              "</div>" +
+              '<div class="row"><button type="button" class="primary" id="cfgSave">保存する</button></div>' +
+
+              '<div class="divider small dim stack">' +
+                "<p>Amazon Developer Console で Login with Amazon のセキュリティプロファイルを作成し、次の2つを登録してください。" +
+                "Amazonは <span class=\"code-font\">https://</span> のURLしか受け付けないため、この登録画面はGitHub Pagesなどの公開https URLに置く必要があります。</p>" +
+                "<div>" +
+                  '<span class="field">Allowed Return URLs（リダイレクト先）</span>' +
+                  '<div class="row"><input id="returnUrlInput" class="code-font" readonly value="' + esc(returnUrlShown) + '" aria-label="Allowed Return URLsに登録するURL">' +
+                  '<button type="button" id="copyReturnUrl"' + (onHttps ? "" : " disabled") + '>コピー</button></div>' +
+                "</div>" +
+                "<div>" +
+                  '<span class="field">Allowed JavaScript Origins</span>' +
+                  '<div class="row"><input id="originInput" class="code-font" readonly value="' + esc(originShown) + '" aria-label="Allowed JavaScript Originsに登録するオリジン">' +
+                  '<button type="button" id="copyOrigin"' + (onHttps ? "" : " disabled") + '>コピー</button></div>' +
+                "</div>" +
+                '<p class="tiny">上の値は、今このページを開いている場所から決まります。公開先のURLで開いて、その値を写してください。' +
+                "公式ドキュメント：" +
+                '<a href="https://developer.amazon.com/docs/login-with-amazon/authorization-code-grant.html" target="_blank" rel="noreferrer">Authorization Code Grant</a>／' +
+                '<a href="https://developer.amazon.com/docs/login-with-amazon/customer-profile.html" target="_blank" rel="noreferrer">Customer Profile</a></p>' +
+              "</div>" +
+            "</div>" +
+          "</details>" +
+        "</div>";
+
+      el("loginBtn").addEventListener("click", startLogin);
+      el("cfgSave").addEventListener("click", function () {
+        var cid = el("cfgClientId").value.trim();
+        var api = el("cfgApiBase").value.trim().replace(/\/+$/, "");
+        if (cid && !clientIdReady(cid)) { showNotice("err", "クライアントIDの形式が違います。"); return; }
+        if (api && !apiBaseReady(api)) { showNotice("err", "APIのURLは https:// で始まるURLを入れてください。"); return; }
+        if (!CONFIG.clientId) {
+          if (cid) localStorage.setItem(CLIENT_ID_KEY, cid); else localStorage.removeItem(CLIENT_ID_KEY);
+        }
+        if (!CONFIG.apiBaseUrl) {
+          if (api) localStorage.setItem(API_BASE_KEY, api); else localStorage.removeItem(API_BASE_KEY);
+        }
+        render();
+        showNotice("ok", "設定をこのブラウザに保存しました。");
+      });
+      el("copyReturnUrl").addEventListener("click", function () { copyText(returnUrl, "リダイレクトURL"); });
+      el("copyOrigin").addEventListener("click", function () { copyText(origin, "オリジン"); });
+      ["returnUrlInput", "originInput"].forEach(function (id) {
+        el(id).addEventListener("focus", function (e) { e.target.select(); });
+      });
+    }
+
+    /* ================================================================
+       メイン画面
+       ================================================================ */
+    function loadEntries() {
+      state.entriesLoading = true;
+      state.entriesError = null;
+      renderMain();
+      apiCall("listEntries", authPayload()).then(function (res) {
+        if (!res.ok) throw new Error(res.error);
+        return Promise.all(res.entries.map(function (entry) {
+          return decryptSecret(state.cryptoKey, entry.ciphertext, entry.iv)
+            .then(function (secret) { return Object.assign({}, entry, { secret: secret }); })
+            .catch(function () { return Object.assign({}, entry, { secret: null }); });
+        }));
+      }).then(function (list) {
+        state.entries = list;
+        state.entriesLoading = false;
+        if (!selectedEntry()) state.selectedCallName = list.length ? list[0].callName : null;
+        renderMain();
+      }).catch(function (err) {
+        state.entriesLoading = false;
+        state.entriesError = err.message;
+        renderMain();
+      });
+    }
+
+    function render() {
+      if (!state.auth || !state.cryptoKey) { stopPreviewTimer(); renderAuth(); }
+      else renderMain();
+    }
+
+    function renderMain() {
+      stopCamera();
+      var auth = state.auth;
+      var expiry = new Date(auth.expiresAt).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+      el("app").innerHTML =
+        '<div style="padding-top:20px">' +
+          '<header class="row" style="justify-content:space-between">' +
+            '<div style="min-width:0;flex:1">' +
+              '<p style="font-size:18px;font-weight:700;margin:0">あなたの登録</p>' +
+              '<p class="small dim" style="margin:0">Amazonアカウントでログイン中（ID末尾 …' + esc(auth.userId.slice(-4)) + "）／ログイン期限 " + esc(expiry) + "</p>" +
+            "</div>" +
+            '<button type="button" id="logoutBtn">ログアウト</button>' +
+          "</header>" +
+          '<div class="main-grid">' +
+            '<div class="preview-col" id="previewCol"></div>' +
+            '<div class="list-col stack" id="listCol"></div>' +
+          "</div>" +
+        "</div>";
+      el("logoutBtn").addEventListener("click", function () { logout(); });
+      renderPreview();
+      renderListCol();
+    }
+
+    /* ---------- Echoプレビュー ---------- */
+    var previewTimer = null;
+    var previewCache = { key: "", code: "" };
+    function stopPreviewTimer() {
+      if (previewTimer) { clearInterval(previewTimer); previewTimer = null; }
+    }
+    function renderPreview() {
+      var col = el("previewCol");
+      if (!col) return;
+      var entry = selectedEntry();
+      col.innerHTML =
+        '<section aria-label="Echo表示プレビュー">' +
+          '<div class="echo"><div class="echo-screen" id="echoScreen"></div><div class="echo-bar"></div></div>' +
+          '<p class="small dim" style="margin-top:12px">呼びかけ例：「アレクサ、認証コードで' +
+            '<span style="color:var(--text)">' + esc(entry ? entry.callName : "〇〇") + "</span>を見せて」<br>" +
+            "Alexaの返事は「表示しました」だけ。コードは読み上げません。</p>" +
+        "</section>";
+      previewCache = { key: "", code: "" };
+      updatePreview();
+      stopPreviewTimer();
+      previewTimer = setInterval(updatePreview, 250);
+    }
+    function updatePreview() {
+      var screen = el("echoScreen");
+      if (!screen) { stopPreviewTimer(); return; }
+      var entry = selectedEntry();
+      if (!entry) {
+        screen.innerHTML =
+          '<p class="small dim" style="margin:0">サービス未選択</p>' +
+          '<p class="echo-code code-font" style="color:var(--dim)">——— ———</p>' +
+          '<p class="small dim" style="margin:0">項目を追加すると、ここにコードが表示されます</p>';
+        return;
+      }
+      var nowSec = Date.now() / 1000;
+      var counter = entry.kind === "hotp" ? entry.counter : Math.floor(nowSec / entry.period);
+      var remain = entry.kind === "hotp" ? null : entry.period - (nowSec % entry.period);
+      var cacheKey = entry.callName + ":" + counter + ":" + (entry.secret || "");
+      if (cacheKey !== previewCache.key) {
+        previewCache.key = cacheKey;
+        previewCache.code = "";
+        if (entry.secret) {
+          hotp(entry.secret, counter, entry.digits, entry.algorithm).then(function (code) {
+            if (previewCache.key === cacheKey) { previewCache.code = code; updatePreview(); }
+          }).catch(function () { /* 表示はプレースホルダのまま */ });
+        }
+      }
+      var codeText = entry.secret === null ? "復号できません" :
+        (previewCache.code ? formatCode(previewCache.code) : "——— ———");
+      var remainHtml = "";
+      if (remain !== null) {
+        var low = remain <= 5;
+        remainHtml =
+          '<p class="small" style="margin:0;color:' + (low ? "var(--warn)" : "var(--accent)") + '">残り ' + Math.ceil(remain) + " 秒</p>" +
+          '<div class="remain-bar"><div class="remain-fill' + (low ? " low" : "") + '" style="width:' + (remain / entry.period * 100) + '%"></div></div>';
+      } else {
+        remainHtml = '<p class="small" style="margin:0;color:var(--accent)">カウンタ ' + entry.counter + "</p>";
+      }
+      screen.innerHTML =
+        '<p class="small dim" style="margin:0">' + esc(entry.issuer) +
+          (entry.accountName ? " ／ " + esc(entry.accountName) : "") + "</p>" +
+        '<p class="echo-code code-font">' + esc(codeText) + "</p>" + remainHtml;
+    }
+
+    /* ---------- 一覧・追加・各パネル ---------- */
+    function renderListCol() {
+      var col = el("listCol");
+      if (!col) return;
+      col.innerHTML =
+        entriesSectionHtml() +
+        addSectionHtml() +
+        pendingSectionHtml() +
+        alexaSectionHtml() +
+        dataSectionHtml();
+      bindEntriesSection();
+      bindAddSection();
+      bindPendingSection();
+      bindAlexaSection();
+      bindDataSection();
+    }
+    function refreshMain() { renderPreview(); renderListCol(); }
+
+    function entriesSectionHtml() {
+      var entry = selectedEntry();
+      var body = "";
+      if (state.entriesLoading) {
+        body = '<p class="dim">読み込み中…</p>';
+      } else if (state.entriesError) {
+        body = '<p style="color:var(--danger)">' + esc(state.entriesError) + "</p>" +
+          '<div class="row"><button type="button" id="retryLoad">再読み込み</button>' +
+          '<button type="button" id="relogin">ログインし直す</button></div>';
+      } else if (state.entries.length === 0) {
+        body = '<p class="dim">まだ登録がありません。下の「追加する」からQRを読み取ってください。' +
+          "Google Authenticator のエクスポートQRなら、まとめて取り込めます。</p>";
+      } else {
+        body = '<ul style="list-style:none;margin:0;padding:0" class="stack">' +
+          state.entries.map(function (e) {
+            return "<li>" +
+              '<button type="button" class="entry-btn" data-call-name="' + esc(e.callName) + '" aria-pressed="' + (entry && entry.callName === e.callName) + '">' +
+                '<span class="top"><span class="issuer">' + esc(e.issuer) + "</span>" +
+                '<span class="tiny dim">' + esc(e.kind.toUpperCase()) + "・" + e.digits + "桁</span></span>" +
+                (e.accountName ? '<span class="small dim" style="display:block">' + esc(e.accountName) + "</span>" : "") +
+                '<span class="small dim" style="display:block">呼び名：<span style="color:var(--text)">' + esc(e.callName) + "</span>" +
+                (e.secret === null ? '<span style="color:var(--danger)">（復号できません）</span>' : "") + "</span>" +
+              "</button></li>";
+          }).join("") + "</ul>";
+      }
+      if (entry && !state.entriesLoading && !state.entriesError) {
+        body +=
+          '<div class="divider stack">' +
+            "<div>" +
+              '<label class="field" for="callNameInput">Alexaで呼ぶ名前</label>' +
+              '<div class="row"><input id="callNameInput" value="' + esc(entry.callName) + '" maxlength="60">' +
+              '<button type="button" class="primary" id="renameBtn">保存</button></div>' +
+              '<span class="hint" id="callNameHint">「アレクサ、認証コードで' + esc(entry.callName) + "を見せて」の部分です。呼び名は登録のキーなので、他の項目と同じ名前にはできません。</span>" +
+            "</div>" +
+            '<div class="row small">' +
+              '<span class="dim">秘密鍵：</span>' +
+              '<span class="code-font">' + esc(entry.secret === null ? "復号できません" :
+                (state.secretVisible ? entry.secret : maskSecret(entry.secret))) + "</span>" +
+              (entry.secret !== null
+                ? '<button type="button" id="toggleSecret">' + (state.secretVisible ? "隠す" : "表示") + "</button>" : "") +
+              (entry.kind === "hotp"
+                ? '<button type="button" id="advanceHotp">次のコード（カウンタ ' + entry.counter + " → " + (entry.counter + 1) + "）</button>" : "") +
+            "</div>" +
+            (state.confirmDelete
+              ? '<div class="row"><span class="small" style="color:var(--warn)">「' + esc(entry.issuer) + "」を削除しますか。元に戻せません。</span>" +
+                '<button type="button" class="danger" id="deleteYes">削除する</button>' +
+                '<button type="button" id="deleteNo">やめる</button></div>'
+              : '<div><button type="button" class="danger" id="deleteBtn">この項目を削除</button></div>') +
+          "</div>";
+      }
+      return '<details class="card" open><summary>登録済み（' + state.entries.length + '件）</summary>' +
+        '<div class="card-body">' + body + "</div></details>";
+    }
+    function bindEntriesSection() {
+      var retry = el("retryLoad");
+      if (retry) retry.addEventListener("click", loadEntries);
+      var relogin = el("relogin");
+      if (relogin) relogin.addEventListener("click", function () { logout(); });
+      Array.prototype.forEach.call(document.querySelectorAll(".entry-btn"), function (btn) {
+        btn.addEventListener("click", function () {
+          state.selectedCallName = btn.getAttribute("data-call-name");
+          state.secretVisible = false;
+          state.confirmDelete = false;
+          refreshMain();
+        });
+      });
+      var entry = selectedEntry();
+      if (!entry) return;
+      var renameBtn = el("renameBtn");
+      if (renameBtn) renameBtn.addEventListener("click", function () {
+        var next = el("callNameInput").value.trim();
+        if (!next) { showNotice("err", "呼び名を入れてください。"); return; }
+        if (next === entry.callName) { showNotice("info", "呼び名は変わっていません。"); return; }
+        if (state.entries.some(function (e) { return e.callName === next; })) {
+          showNotice("err", "その呼び名はすでに使われています。別の名前にしてください。");
+          return;
+        }
+        renameBtn.disabled = true;
+        apiCall("updateEntry", Object.assign(authPayload(), { callName: entry.callName, newCallName: next }))
+          .then(function (res) {
+            if (!res.ok) throw new Error(res.error);
+            state.selectedCallName = next;
+            showNotice("ok", "呼び名を保存しました。");
+            loadEntries();
+          })
+          .catch(function (err) { renameBtn.disabled = false; showNotice("err", err.message); });
+      });
+      var toggle = el("toggleSecret");
+      if (toggle) toggle.addEventListener("click", function () {
+        state.secretVisible = !state.secretVisible;
+        renderListCol();
+      });
+      var advance = el("advanceHotp");
+      if (advance) advance.addEventListener("click", function () {
+        advance.disabled = true;
+        apiCall("updateEntry", Object.assign(authPayload(), { callName: entry.callName, counter: entry.counter + 1 }))
+          .then(function (res) {
+            if (!res.ok) throw new Error(res.error);
+            loadEntries();
+          })
+          .catch(function (err) { advance.disabled = false; showNotice("err", err.message); });
+      });
+      var del = el("deleteBtn");
+      if (del) del.addEventListener("click", function () { state.confirmDelete = true; renderListCol(); });
+      var delNo = el("deleteNo");
+      if (delNo) delNo.addEventListener("click", function () { state.confirmDelete = false; renderListCol(); });
+      var delYes = el("deleteYes");
+      if (delYes) delYes.addEventListener("click", function () {
+        delYes.disabled = true;
+        apiCall("deleteEntry", Object.assign(authPayload(), { callName: entry.callName }))
+          .then(function (res) {
+            if (!res.ok) throw new Error(res.error);
+            state.confirmDelete = false;
+            state.selectedCallName = null;
+            showNotice("ok", "削除しました。");
+            loadEntries();
+          })
+          .catch(function (err) { delYes.disabled = false; showNotice("err", err.message); });
+      });
+    }
+
+    /* ---------- 保存前の確認 ---------- */
+    function handleParsed(list, source) {
+      var next = list.map(function (item) {
+        return Object.assign({}, item, {
+          callName: item.issuer,
+          include: true,
+          duplicate: state.entries.some(function (e) {
+            return e.secret === item.secret && e.issuer === item.issuer && e.accountName === item.accountName;
+          })
+        });
+      });
+      state.pending = state.pending.concat(next);
+      renderListCol();
+      showNotice("info", source + "から" + next.length + "件を読み取りました。呼び名を確認して保存してください。");
+      var pendingEl = el("pendingSection");
+      if (pendingEl) pendingEl.scrollIntoView({ block: "start" });
+    }
+    function pendingSectionHtml() {
+      if (state.pending.length === 0) return "";
+      var items = state.pending.map(function (item, index) {
+        var collision = !item.duplicate && state.entries.some(function (e) {
+          return e.callName === item.callName.trim();
+        });
+        return '<li style="border:1px solid var(--border);border-radius:12px;background:var(--bg);padding:12px">' +
+          '<label class="check-row">' +
+            '<input type="checkbox" data-pending-include="' + index + '"' +
+              (item.include && !item.duplicate ? " checked" : "") + (item.duplicate ? " disabled" : "") +
+              ' aria-label="' + esc(item.issuer) + 'を保存する">' +
+            "<span><strong>" + esc(item.issuer) + "</strong>" +
+              (item.accountName ? '<span class="small dim" style="display:block">' + esc(item.accountName) + "</span>" : "") +
+              '<span class="tiny dim" style="display:block">' + esc(item.kind.toUpperCase()) + "・" + item.digits + "桁・" + esc(item.algorithm) +
+              (item.duplicate ? '<span style="color:var(--warn)">（登録済みのためスキップ）</span>' : "") +
+              (collision ? '<span style="color:var(--warn)">（呼び名が既存の項目と重なっています。変えてください）</span>' : "") +
+              "</span></span>" +
+          "</label>" +
+          '<label class="small dim" for="pending-call-' + index + '" style="display:block;margin-top:8px">Alexaで呼ぶ名前</label>' +
+          '<input id="pending-call-' + index + '" data-pending-call="' + index + '" value="' + esc(item.callName) + '" maxlength="60" style="margin-top:4px" aria-label="' + esc(item.issuer) + 'のAlexaで呼ぶ名前">' +
+        "</li>";
+      }).join("");
+      return '<details class="card" id="pendingSection" open><summary>保存前の確認（' + state.pending.length + '件）</summary>' +
+        '<div class="card-body">' +
+          '<ul style="list-style:none;margin:0;padding:0" class="stack">' + items + "</ul>" +
+          '<div class="row" style="margin-top:12px">' +
+            '<button type="button" class="primary" id="savePending">暗号化して保存する</button>' +
+            '<button type="button" id="discardPending">破棄する</button>' +
+          "</div>" +
+          '<p class="tiny dim" style="margin-top:8px">保存時にブラウザ内で暗号化します。サーバーに送られるのは暗号文だけで、あなたのAmazonアカウント分として分けて保存されます。</p>' +
+        "</div></details>";
+    }
+    function bindPendingSection() {
+      Array.prototype.forEach.call(document.querySelectorAll("[data-pending-include]"), function (box) {
+        box.addEventListener("change", function () {
+          state.pending[Number(box.getAttribute("data-pending-include"))].include = box.checked;
+        });
+      });
+      Array.prototype.forEach.call(document.querySelectorAll("[data-pending-call]"), function (input) {
+        input.addEventListener("input", function () {
+          state.pending[Number(input.getAttribute("data-pending-call"))].callName = input.value;
+        });
+        input.addEventListener("change", function () { renderListCol(); });
+      });
+      var discard = el("discardPending");
+      if (discard) discard.addEventListener("click", function () { state.pending = []; renderListCol(); });
+      var save = el("savePending");
+      if (save) save.addEventListener("click", function () {
+        var chosen = state.pending.filter(function (p) { return p.include && !p.duplicate; });
+        if (chosen.length === 0) { showNotice("err", "保存する項目が選ばれていません。"); return; }
+        var names = {};
+        for (var i = 0; i < chosen.length; i++) {
+          var name = chosen[i].callName.trim() || chosen[i].issuer;
+          if (names[name]) { showNotice("err", "呼び名「" + name + "」が重なっています。分けてください。"); return; }
+          names[name] = true;
+          if (state.entries.some(function (e) { return e.callName === name; })) {
+            showNotice("err", "呼び名「" + name + "」は既存の項目と重なっています。変えてください。");
+            return;
+          }
+        }
+        save.disabled = true;
+        save.textContent = "暗号化して保存中…";
+        Promise.all(chosen.map(function (p) {
+          return encryptSecret(state.cryptoKey, p.secret).then(function (enc) {
+            return {
+              callName: p.callName.trim() || p.issuer,
+              issuer: p.issuer,
+              accountName: p.accountName,
+              ciphertext: enc.ciphertext,
+              iv: enc.iv,
+              digits: p.digits,
+              period: p.period,
+              algorithm: p.algorithm,
+              kind: p.kind,
+              counter: p.counter
+            };
+          });
+        })).then(function (encrypted) {
+          return apiCall("addEntries", Object.assign(authPayload(), { entries: encrypted }));
+        }).then(function (res) {
+          if (!res.ok) throw new Error(res.error);
+          state.pending = [];
+          showNotice("ok", res.added + "件を暗号化して保存しました。");
+          loadEntries();
+        }).catch(function (err) {
+          save.disabled = false;
+          save.textContent = "暗号化して保存する";
+          showNotice("err", err.message);
+        });
+      });
+    }
+
+    /* ================================================================
+       追加する（カメラ／画像／URI／手入力）
+       ================================================================ */
+    function addSectionHtml() {
+      var tabs = [
+        { id: "camera", label: "カメラで読む" },
+        { id: "image", label: "画像ファイル" },
+        { id: "uri", label: "URI貼り付け" },
+        { id: "manual", label: "手入力" }
+      ];
+      var tabHtml = '<div class="tabs" role="tablist" aria-label="追加方法">' + tabs.map(function (t) {
+        return '<button type="button" role="tab" data-add-tab="' + t.id + '" aria-selected="' + (state.addTab === t.id) + '">' + t.label + "</button>";
+      }).join("") + "</div>";
+      var body = "";
+      if (state.addTab === "camera") {
+        body =
+          '<p class="small dim">スマホでは背面カメラ、PCではウェブカメラでQRを読み取ります。' +
+          "Google Authenticatorはスクリーンショットが撮れないので、PC画面のQRをウェブカメラに映すか、エクスポートQRをスマホで読んでください。</p>" +
+          '<div class="camera-wrap">' +
+            '<video id="cameraVideo" playsinline muted aria-label="カメラ映像"></video>' +
+            '<div class="camera-off" id="cameraOff">カメラは止まっています</div>' +
+            '<div class="camera-frame hidden" id="cameraFrame" aria-hidden="true"></div>' +
+          "</div>" +
+          '<div class="row" style="margin-top:12px">' +
+            '<button type="button" class="primary" id="cameraToggle">カメラを起動する</button>' +
+            '<button type="button" id="cameraFacing">前面／ウェブカメラに切替</button>' +
+          "</div>" +
+          '<div id="cameraDeviceWrap" class="hidden" style="margin-top:12px">' +
+            '<label class="field" for="cameraDevice">カメラを選ぶ</label>' +
+            '<select id="cameraDevice"><option value="">自動</option></select>' +
+          "</div>";
+      } else if (state.addTab === "image") {
+        body =
+          '<label class="field" for="qrImage">QRコードの画像ファイル</label>' +
+          '<input id="qrImage" type="file" accept="image/*">' +
+          '<span class="hint">登録用QRのスクリーンショットや写真を選んでください。画像はこの端末の中だけで解析します。</span>';
+      } else if (state.addTab === "uri") {
+        body =
+          '<form id="uriForm"><label class="field" for="uriInput">otpauth URI</label>' +
+          '<textarea id="uriInput" class="code-font" rows="4" spellcheck="false" placeholder="otpauth://totp/… または otpauth-migration://offline?data=…"></textarea>' +
+          '<button type="submit" class="primary" style="margin-top:8px">読み取る</button></form>';
+      } else {
+        body =
+          '<form id="manualForm" class="stack">' +
+            '<div class="grid2">' +
+              '<div><label class="field" for="manualIssuer">サービス名</label>' +
+              '<input id="manualIssuer" placeholder="例：GitHub"></div>' +
+              '<div><label class="field" for="manualAccount">アカウント名（任意）</label>' +
+              '<input id="manualAccount"></div>' +
+            "</div>" +
+            '<div><label class="field" for="manualSecret">秘密鍵（Base32）</label>' +
+            '<input id="manualSecret" class="code-font" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="JBSWY3DPEHPK3PXP"></div>' +
+            '<div class="grid3">' +
+              '<div><label class="field" for="manualDigits">桁数</label>' +
+              '<select id="manualDigits"><option value="6">6桁</option><option value="8">8桁</option></select></div>' +
+              '<div><label class="field" for="manualPeriod">周期（秒）</label>' +
+              '<input id="manualPeriod" type="number" min="10" max="300" value="30"></div>' +
+              '<div><label class="field" for="manualAlgorithm">方式</label>' +
+              '<select id="manualAlgorithm"><option value="SHA1">SHA1</option><option value="SHA256">SHA256</option><option value="SHA512">SHA512</option></select></div>' +
+            "</div>" +
+            '<div class="row"><button type="submit" class="primary">読み取る</button>' +
+            '<button type="button" id="sampleBtn">動作確認用サンプルを追加</button></div>' +
+            '<p class="tiny dim">サンプルは公開されている確認用の秘密鍵です。実在のアカウントには使えません。</p>' +
+          "</form>";
+      }
+      return '<details class="card" open><summary>追加する</summary><div class="card-body">' +
+        tabHtml + '<div style="margin-top:16px">' + body + "</div></div></details>";
+    }
+    function parseAndHand(text, source) {
+      try {
+        handleParsed(parseAnyUri(text), source);
+        return true;
+      } catch (err) {
+        showNotice("err", err.message || "読み取れませんでした。");
+        return false;
+      }
+    }
+    function bindAddSection() {
+      Array.prototype.forEach.call(document.querySelectorAll("[data-add-tab]"), function (btn) {
+        btn.addEventListener("click", function () {
+          stopCamera();
+          state.addTab = btn.getAttribute("data-add-tab");
+          renderListCol();
+        });
+      });
+      var toggle = el("cameraToggle");
+      if (toggle) toggle.addEventListener("click", function () {
+        if (camera.running) stopCamera(); else startCamera();
+      });
+      var facing = el("cameraFacing");
+      if (facing) facing.addEventListener("click", function () {
+        camera.facing = camera.facing === "environment" ? "user" : "environment";
+        camera.deviceId = "";
+        facing.textContent = camera.facing === "environment" ? "前面／ウェブカメラに切替" : "背面カメラに切替";
+        if (camera.running) startCamera();
+      });
+      var deviceSel = el("cameraDevice");
+      if (deviceSel) deviceSel.addEventListener("change", function () {
+        camera.deviceId = deviceSel.value;
+        if (camera.running) startCamera();
+      });
+      var imageInput = el("qrImage");
+      if (imageInput) imageInput.addEventListener("change", function () {
+        var file = imageInput.files && imageInput.files[0];
+        imageInput.value = "";
+        if (!file) return;
+        decodeImageFile(file).then(function (text) {
+          if (!text) { showNotice("err", "画像からQRコードを見つけられませんでした。"); return; }
+          parseAndHand(text, "画像");
+        }).catch(function () { showNotice("err", "画像を読み込めませんでした。"); });
+      });
+      var uriForm = el("uriForm");
+      if (uriForm) uriForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var text = el("uriInput").value;
+        if (parseAndHand(text, "URI")) el("uriInput").value = "";
+      });
+      var manualForm = el("manualForm");
+      if (manualForm) manualForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        try {
+          var secret = normalizeSecret(el("manualSecret").value);
+          handleParsed([{
+            issuer: el("manualIssuer").value.trim() || "名称なし",
+            accountName: el("manualAccount").value.trim(),
+            secret: secret,
+            digits: Number(el("manualDigits").value) === 8 ? 8 : 6,
+            period: Number(el("manualPeriod").value) || 30,
+            algorithm: el("manualAlgorithm").value,
+            kind: "totp",
+            counter: 0
+          }], "手入力");
+          el("manualSecret").value = "";
+        } catch (err) {
+          showNotice("err", err.message || "入力を確認してください。");
+        }
+      });
+      var sample = el("sampleBtn");
+      if (sample) sample.addEventListener("click", function () {
+        handleParsed([{
+          issuer: "Sample", accountName: "demo@example.com",
+          secret: "JBSWY3DPEHPK3PXP", digits: 6, period: 30,
+          algorithm: "SHA1", kind: "totp", counter: 0
+        }], "サンプル");
+      });
+    }
+
+    /* ---------- QRデコード ---------- */
+    function getBarcodeDetector() {
+      if (typeof window.BarcodeDetector !== "function") return null;
+      try { return new window.BarcodeDetector({ formats: ["qr_code"] }); }
+      catch (e) { return null; }
+    }
+    function decodeCanvas(canvas) {
+      var detector = getBarcodeDetector();
+      var viaJsQr = function () {
+        if (typeof window.jsQR !== "function") return null;
+        var ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return null;
+        var image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        var result = window.jsQR(image.data, image.width, image.height, { inversionAttempts: "attemptBoth" });
+        return result ? result.data : null;
+      };
+      if (!detector) return Promise.resolve(viaJsQr());
+      return detector.detect(canvas).then(function (results) {
+        return (results && results[0] && results[0].rawValue) || viaJsQr();
+      }).catch(function () { return viaJsQr(); });
+    }
+    function decodeImageFile(file) {
+      return createImageBitmap(file).then(function (bitmap) {
+        var scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        var ctx = canvas.getContext("2d");
+        if (!ctx) { bitmap.close(); return null; }
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close();
+        return decodeCanvas(canvas);
+      });
+    }
+
+    /* ---------- カメラ ---------- */
+    var camera = { stream: null, timer: null, running: false, facing: "environment", deviceId: "" };
+    function stopCamera() {
+      if (camera.timer !== null) { clearTimeout(camera.timer); camera.timer = null; }
+      if (camera.stream) {
+        camera.stream.getTracks().forEach(function (track) { track.stop(); });
+        camera.stream = null;
+      }
+      camera.running = false;
+      var toggle = el("cameraToggle");
+      if (toggle) { toggle.textContent = "カメラを起動する"; toggle.classList.add("primary"); }
+      var off = el("cameraOff");
+      if (off) off.classList.remove("hidden");
+      var frame = el("cameraFrame");
+      if (frame) frame.classList.add("hidden");
+    }
+    function scanLoop() {
+      var video = el("cameraVideo");
+      if (!camera.running || !video) return;
+      var next = function (delay) {
+        if (camera.running) camera.timer = setTimeout(scanLoop, delay);
+      };
+      if (video.readyState >= 2 && video.videoWidth > 0) {
+        var scale = Math.min(1, 960 / video.videoWidth);
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.round(video.videoWidth * scale);
+        canvas.height = Math.round(video.videoHeight * scale);
+        var ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          decodeCanvas(canvas).then(function (text) {
+            if (!camera.running) return;
+            if (text) {
+              if (parseAndHand(text, "カメラ")) { stopCamera(); return; }
+              next(1500); // otpauthでないQR：エラー連発を避けて待つ
+              return;
+            }
+            next(300);
+          }).catch(function () { next(300); });
+          return;
+        }
+      }
+      next(300);
+    }
+    function startCamera() {
+      stopCamera();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showNotice("err", "このブラウザではカメラを使えません。画像ファイルかURI貼り付けを使ってください。");
+        return;
+      }
+      var constraints = {
+        video: camera.deviceId ? { deviceId: { exact: camera.deviceId } } : { facingMode: { ideal: camera.facing } },
+        audio: false
+      };
+      navigator.mediaDevices.getUserMedia(constraints).then(function (stream) {
+        camera.stream = stream;
+        var video = el("cameraVideo");
+        if (!video) { stopCamera(); return; }
+        video.srcObject = stream;
+        return video.play().catch(function () { /* 再生はブラウザ任せ */ }).then(function () {
+          camera.running = true;
+          var toggle = el("cameraToggle");
+          if (toggle) { toggle.textContent = "カメラを止める"; toggle.classList.remove("primary"); }
+          var off = el("cameraOff");
+          if (off) off.classList.add("hidden");
+          var frame = el("cameraFrame");
+          if (frame) frame.classList.remove("hidden");
+          scanLoop();
+          if (navigator.mediaDevices.enumerateDevices) {
+            navigator.mediaDevices.enumerateDevices().then(function (all) {
+              var devices = all.filter(function (d) { return d.kind === "videoinput"; });
+              var wrap = el("cameraDeviceWrap");
+              var sel = el("cameraDevice");
+              if (devices.length > 1 && wrap && sel) {
+                sel.innerHTML = '<option value="">自動</option>' + devices.map(function (d, i) {
+                  return '<option value="' + esc(d.deviceId) + '"' + (d.deviceId === camera.deviceId ? " selected" : "") + ">" +
+                    esc(d.label || ("カメラ " + (i + 1))) + "</option>";
+                }).join("");
+                wrap.classList.remove("hidden");
+              }
+            }).catch(function () { /* 一覧が取れなくても撮影は続く */ });
+          }
+        });
+      }).catch(function () {
+        showNotice("err", "カメラを開けませんでした。ブラウザのカメラ許可を確認するか、画像ファイルを使ってください。");
+      });
+    }
+
+    /* ================================================================
+       Alexaへのつなぎ方（コード配布・エクスポート／インポート）
+       ================================================================ */
+    function alexaSectionHtml() {
+      var exportable = state.entries.filter(function (e) { return e.secret !== null; });
+      return '<details class="card"><summary>Alexaへのつなぎ方（公開スキル）</summary><div class="card-body">' +
+        '<div class="small dim stack">' +
+          '<p class="warn-box" style="margin:0">Echoへの接続は、スキルの作成・アカウント連携・Lambda／DynamoDBの配置・ストア公開申請を実施して初めて有効になります。' +
+          "この登録画面（GitHub Pages）と保存先（Lambda + DynamoDB）は、その前提部品です。</p>" +
+          "<p>認証は登録画面もスキルも Login with Amazon のみです。スキルではアカウント連携で同じAmazonアカウントとつなぎ、" +
+          "Lambdaが user_id のハッシュで引くので、各ユーザーのEchoには自分のコードだけが出ます。" +
+          "秘密鍵はブラウザ内で暗号化されたままDynamoDBに入り、スキル側Lambdaがアカウント連携トークンから得た user_id で同じ鍵を導出して復号します。" +
+          "手作業の移行やKMSは不要です。永続的に使うにはベータテストではなくストア公開が前提で、公開後は誰でも自分のAmazonアカウントで使える一般向けスキルになります。</p>" +
+          '<div class="table-wrap"><table class="map">' +
+            "<thead><tr><th>ここ</th><th>Alexa側</th></tr></thead><tbody>" +
+            "<tr><td>Login with Amazon の user_id（ハッシュ化して保存）</td><td>アカウント連携トークンから同じハッシュを計算</td></tr>" +
+            "<tr><td>ブラウザ内で暗号化した秘密鍵</td><td>DynamoDBの暗号文を、user_id由来の鍵で復号</td></tr>" +
+            "<tr><td>呼び名</td><td>「〇〇を見せて」の〇〇（DynamoDBのSK）</td></tr>" +
+            "<tr><td>Echoプレビュー</td><td>APL表示＋音声「表示しました」</td></tr>" +
+            "</tbody></table></div>" +
+          '<ol class="tight">' +
+            "<li>この登録画面をGitHub Pagesに置き、そのhttps URLをセキュリティプロファイルのAllowed Return URLs／Allowed JavaScript Originsに登録する。</li>" +
+            "<li>DynamoDBテーブル TwoFactorEntries（PK: ownerHash / SK: callName、オンデマンド）を作る。</li>" +
+            "<li>登録API用Lambdaに下のコードを置き、関数URLを有効化（CORS許可）。環境変数 LWA_CLIENT_ID と ALLOWED_ORIGIN を設定し、そのURLをこの画面の設定／CONFIGに入れる。</li>" +
+            "<li>カスタムスキルを作り、対話モデルを入れてAPLを有効化する。</li>" +
+            "<li>アカウント連携を設定する（認可URI：amazon.com/ap/oa、トークンURI：api.amazon.com/auth/o2/token、スコープ：profile:user_id、クライアントID／シークレットはセキュリティプロファイルのもの）。</li>" +
+            "<li>スキル用Lambdaに下のコードを置き、DynamoDBの権限だけを付けてスキルのエンドポイントに接続する。</li>" +
+            "<li>動作確認後、HTML先頭のCONFIGにクライアントIDとAPI URLを埋め込んで再公開し、ストアへ公開申請する。</li>" +
+          "</ol>" +
+          '<div class="row">' +
+            '<button type="button" id="dlRegistrationLambda">登録API用Lambdaを保存</button>' +
+            '<button type="button" id="dlSkillLambda">スキル用Lambdaを保存</button>' +
+            '<button type="button" id="dlModel">対話モデルを保存</button>' +
+            '<button type="button" id="dlReadme">手順書を保存</button>' +
+          "</div>" +
+          '<div class="divider">' +
+            '<h3 style="color:var(--text)">自分の分のバックアップ（エクスポート／インポート）</h3>' +
+            "<p>エクスポートJSONには秘密鍵の平文と、あなたのownerHash（user_idのハッシュ）が入ります。保管場所に注意し、不要になったら削除してください。" +
+            "インポートは、保存前の確認を経て今ログイン中のAmazonアカウント分として暗号化保存されます。</p>" +
+            '<label class="check-row"><input type="checkbox" id="exportConfirm">' +
+            "<span>平文の秘密鍵を含むことを理解しました</span></label>" +
+            '<div class="row" style="margin-top:8px">' +
+              '<button type="button" class="primary" id="exportBtn" disabled>JSONをダウンロード（' + exportable.length + "件）</button>" +
+              '<button type="button" id="exportCopyBtn" disabled>JSONをコピー</button>' +
+            "</div>" +
+            '<label class="field" for="importJson" style="margin-top:16px">JSONファイルからインポート</label>' +
+            '<input id="importJson" type="file" accept="application/json,.json">' +
+          "</div>" +
+        "</div></div></details>";
+    }
+    function buildExport() {
+      var exportable = state.entries.filter(function (e) { return e.secret !== null; });
+      return JSON.stringify({
+        exportedAt: new Date().toISOString(),
+        ownerHash: state.auth.ownerHash,
+        note: "秘密鍵の平文を含みます。保管場所に注意し、不要になったら削除してください。",
+        entries: exportable.map(function (e) {
+          return {
+            callName: e.callName, issuer: e.issuer, accountName: e.accountName,
+            secret: e.secret, digits: e.digits, period: e.period,
+            algorithm: e.algorithm, kind: e.kind, counter: e.counter
+          };
+        })
+      }, null, 2);
+    }
+    function bindAlexaSection() {
+      var dl = function (id, filename, text, type) {
+        var btn = el(id);
+        if (btn) btn.addEventListener("click", function () { downloadText(filename, text, type); });
+      };
+      dl("dlRegistrationLambda", "registration-lambda.js", REGISTRATION_LAMBDA_CODE, "text/javascript");
+      dl("dlSkillLambda", "skill-lambda.js", SKILL_LAMBDA_CODE, "text/javascript");
+      dl("dlModel", "interaction-model.json", INTERACTION_MODEL, "application/json");
+      dl("dlReadme", "deploy-readme.md", DEPLOY_README, "text/markdown");
+      var confirmBox = el("exportConfirm");
+      var exportBtn = el("exportBtn");
+      var copyBtn = el("exportCopyBtn");
+      var exportableCount = state.entries.filter(function (e) { return e.secret !== null; }).length;
+      if (confirmBox) confirmBox.addEventListener("change", function () {
+        var enabled = confirmBox.checked && exportableCount > 0;
+        if (exportBtn) exportBtn.disabled = !enabled;
+        if (copyBtn) copyBtn.disabled = !enabled;
+      });
+      if (exportBtn) exportBtn.addEventListener("click", function () {
+        downloadText("2fa-export.json", buildExport(), "application/json");
+      });
+      if (copyBtn) copyBtn.addEventListener("click", function () {
+        if (!navigator.clipboard) { showNotice("err", "コピーできませんでした。ダウンロードを使ってください。"); return; }
+        navigator.clipboard.writeText(buildExport())
+          .then(function () { showNotice("ok", "JSONをコピーしました。貼り付け先に注意してください。"); })
+          .catch(function () { showNotice("err", "コピーできませんでした。ダウンロードを使ってください。"); });
+      });
+      var importInput = el("importJson");
+      if (importInput) importInput.addEventListener("change", function () {
+        var file = importInput.files && importInput.files[0];
+        importInput.value = "";
+        if (!file) return;
+        file.text().then(function (text) {
+          var parsed = JSON.parse(text);
+          if (!parsed || !Array.isArray(parsed.entries)) throw new Error("形式が違います");
+          var list = parsed.entries.map(function (raw) {
+            return {
+              issuer: String(raw.issuer || "名称なし"),
+              accountName: String(raw.accountName || ""),
+              secret: normalizeSecret(String(raw.secret || "")),
+              digits: raw.digits === 8 ? 8 : 6,
+              period: typeof raw.period === "number" ? raw.period : 30,
+              algorithm: (raw.algorithm === "SHA256" || raw.algorithm === "SHA512") ? raw.algorithm : "SHA1",
+              kind: raw.kind === "hotp" ? "hotp" : "totp",
+              counter: typeof raw.counter === "number" ? raw.counter : 0
+            };
+          });
+          handleParsed(list, "JSONファイル");
+        }).catch(function () {
+          showNotice("err", "JSONファイルを読み取れませんでした。エクスポートしたファイルを選んでください。");
+        });
+      });
+    }
+
+    /* ================================================================
+       データと設定
+       ================================================================ */
+    function dataSectionHtml() {
+      var baked = !!(CONFIG.clientId && CONFIG.apiBaseUrl);
+      return '<details class="card"><summary>データと設定</summary><div class="card-body">' +
+        '<div class="small dim stack">' +
+          "<div>" +
+            '<h3 style="color:var(--text)">このアプリが持っているもの</h3>' +
+            '<ul class="tight">' +
+              "<li>あなたのAmazon user_idをハッシュ化したキー（生のuser_idは保存しません）</li>" +
+              "<li>暗号化した秘密鍵と、表示用のサービス名・アカウント名・呼び名（現在" + state.entries.length + "件）</li>" +
+            "</ul>" +
+            "<p>パスワード、名前、メールアドレス、アクセストークン、セッションは持っていません。" +
+            "アカウント自体が無いので「退会」は不要で、下の全削除で全部消えます。" +
+            "Amazon側の連携解除は、Amazonのアカウント設定から行えます。</p>" +
+          "</div>" +
+          '<div class="divider">' +
+            '<h3 style="color:var(--danger)">自分の登録をすべて削除</h3>' +
+            "<p>今ログイン中のAmazonアカウント分の登録だけが消えます。他のユーザーの分には影響しません。元に戻せません。</p>" +
+            '<div id="deleteAllArea"><button type="button" class="danger" id="deleteAllBtn"' +
+              (state.entries.length === 0 ? " disabled" : "") + ">全削除の手続きへ（" + state.entries.length + "件）</button></div>" +
+          "</div>" +
+          '<div class="divider">' +
+            '<h3 style="color:var(--text)">運営者向け設定</h3>' +
+            "<p>クライアントID：<span class=\"code-font\">" + esc(state.auth.clientId) + "</span><br>" +
+            "APIのURL：<span class=\"code-font\">" + esc(effectiveApiBase()) + "</span><br>" +
+            (baked
+              ? "どちらもページに埋め込み済みです（公開用の状態）。"
+              : "どちらもこのブラウザの設定です。一般公開前にHTML先頭のCONFIGへ埋め込んでください。") +
+            "別のAmazon開発者アカウントのプロファイルに変えるとuser_id自体が変わるため、既存の登録は引き継げません。</p>" +
+            (baked ? "" : '<button type="button" id="clearConfigBtn">設定を消してログアウトする</button>') +
+          "</div>" +
+          '<div class="divider">' +
+            '<button type="button" id="logoutBtn2">ログアウト</button>' +
+            '<p class="tiny" style="margin-top:8px">ログアウトでこのタブのアクセストークンを消します。Amazon側のログイン状態は変わりません。</p>' +
+          "</div>" +
+        "</div></div></details>";
+    }
+    function bindDataSection() {
+      var deleteAllBtn = el("deleteAllBtn");
+      if (deleteAllBtn) deleteAllBtn.addEventListener("click", function () {
+        el("deleteAllArea").innerHTML =
+          '<div class="row"><button type="button" class="danger" id="deleteAllYes">すべて削除する</button>' +
+          '<button type="button" id="deleteAllNo">やめる</button></div>';
+        el("deleteAllNo").addEventListener("click", renderListCol);
+        el("deleteAllYes").addEventListener("click", function () {
+          var btn = el("deleteAllYes");
+          btn.disabled = true;
+          btn.textContent = "削除中…";
+          apiCall("deleteAllEntries", authPayload()).then(function (res) {
+            if (!res.ok) throw new Error(res.error);
+            showNotice("ok", res.deleted + "件を削除しました。このアプリがあなたについて持っていたものは、これで無くなりました。");
+            state.selectedCallName = null;
+            loadEntries();
+          }).catch(function (err) {
+            btn.disabled = false;
+            btn.textContent = "すべて削除する";
+            showNotice("err", err.message);
+          });
+        });
+      });
+      var clearBtn = el("clearConfigBtn");
+      if (clearBtn) clearBtn.addEventListener("click", function () {
+        localStorage.removeItem(CLIENT_ID_KEY);
+        localStorage.removeItem(API_BASE_KEY);
+        logout("クライアントIDとAPIのURLの設定を消しました。新しい設定を入れてログインし直してください。");
+      });
+      var logout2 = el("logoutBtn2");
+      if (logout2) logout2.addEventListener("click", function () { logout(); });
+    }
+
+    /* ================================================================
+       配布用コード（ログイン後の「Alexaへのつなぎ方」から保存できる）
+       ================================================================ */
+    var REGISTRATION_LAMBDA_CODE = `// Registration API for 2FA登録 (GitHub Pages page -> Lambda -> DynamoDB).
+// Runtime: Node.js 20.x. No dependencies beyond the AWS SDK v3 that
+// ships with the Lambda runtime. Expose via a Lambda Function URL
+// (auth type NONE; every request is verified against Amazon below).
+//
+// Identity: Login with Amazon only (scope profile:user_id). Each
+// request carries {action, clientId, accessToken, ...}. We verify the
+// token with Amazon (tokeninfo audience/scope/expiry, then profile
+// for user_id), hash the user_id, and scope everything by that hash.
+// Raw user_id, name, email, password, token: never stored.
+//
+// Secrets arrive already encrypted in the browser (AES-GCM, key
+// derived from user_id via PBKDF2). DynamoDB holds ciphertext only.
+//
+// DynamoDB table TwoFactorEntries
+//   PK: ownerHash (String) -- SHA-256 hex of 'lwa-user:' + user_id
+//   SK: callName  (String) -- what the user says, e.g. GitHub
+//   attrs: issuer, accountName, ciphertext, iv (base64), digits,
+//          period, algorithm, kind, counter, createdAt
+//
+// Env: TABLE_NAME (default TwoFactorEntries),
+//      LWA_CLIENT_ID (required for production; token audience check),
+//      ALLOWED_ORIGIN (e.g. https://detteiu2001.github.io)
+// IAM: dynamodb:Query/PutItem/GetItem/UpdateItem/DeleteItem on table.
+
+const crypto = require('crypto');
+const {
+  DynamoDBClient, QueryCommand, PutItemCommand, GetItemCommand,
+  UpdateItemCommand, DeleteItemCommand,
+} = require('@aws-sdk/client-dynamodb');
+
+const ddb = new DynamoDBClient({});
+const TABLE = process.env.TABLE_NAME || 'TwoFactorEntries';
+const AUTH_ERROR = 'Amazonログインを確認できませんでした。ログインの有効期限が切れている可能性があります。再度ログインしてください。';
+
+function corsHeaders() {
+  return {
+    'Access-Control-Allow-Origin': process.env.ALLOWED_ORIGIN || '*',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Content-Type': 'application/json',
+  };
+}
+function reply(statusCode, obj) {
+  return { statusCode, headers: corsHeaders(), body: JSON.stringify(obj) };
+}
+function fail(error) { return reply(200, { ok: false, error }); }
+
+async function verifyWithAmazon(clientId, accessToken) {
+  const expectedAud = process.env.LWA_CLIENT_ID || clientId;
+  let tokenInfo;
+  try {
+    const res = await fetch('https://api.amazon.com/auth/o2/tokeninfo', {
+      headers: { Authorization: 'Bearer ' + accessToken, Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    tokenInfo = await res.json();
+  } catch (e) { return null; }
+  if (tokenInfo.aud !== expectedAud) return null;
+  const scopes = typeof tokenInfo.scope === 'string' ? tokenInfo.scope.split(/\\s+/) : [];
+  if (!scopes.includes('profile:user_id') && !scopes.includes('profile')) return null;
+  if (typeof tokenInfo.exp === 'number' && tokenInfo.exp * 1000 < Date.now()) return null;
+  let profile;
+  try {
+    const res = await fetch('https://api.amazon.com/user/profile', {
+      headers: { Authorization: 'Bearer ' + accessToken, Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    profile = await res.json();
+  } catch (e) { return null; }
+  if (typeof profile.user_id !== 'string' || !profile.user_id.startsWith('amzn1.')) return null;
+  const ownerHash = crypto.createHash('sha256')
+    .update('lwa-user:' + profile.user_id).digest('hex');
+  return { userId: profile.user_id, ownerHash };
+}
+
+function str(v, max) {
+  return typeof v === 'string' && v.trim().length > 0 && v.trim().length <= max
+    ? v.trim() : null;
+}
+function validateEntry(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const callName = str(raw.callName, 60);
+  const issuer = str(raw.issuer, 120);
+  const accountName = typeof raw.accountName === 'string'
+    ? raw.accountName.trim().slice(0, 160) : '';
+  const ciphertext = typeof raw.ciphertext === 'string' &&
+    raw.ciphertext.length >= 8 && raw.ciphertext.length <= 512 ? raw.ciphertext : null;
+  const iv = typeof raw.iv === 'string' &&
+    raw.iv.length >= 8 && raw.iv.length <= 64 ? raw.iv : null;
+  if (!callName || !issuer || !ciphertext || !iv) return null;
+  return {
+    callName, issuer, accountName, ciphertext, iv,
+    digits: raw.digits === 8 ? 8 : 6,
+    period: Number.isInteger(raw.period) && raw.period >= 10 && raw.period <= 300
+      ? raw.period : 30,
+    algorithm: ['SHA256', 'SHA512'].includes(raw.algorithm) ? raw.algorithm : 'SHA1',
+    kind: raw.kind === 'hotp' ? 'hotp' : 'totp',
+    counter: Number.isInteger(raw.counter) && raw.counter >= 0
+      ? Math.min(raw.counter, 2147483647) : 0,
+  };
+}
+function toItem(ownerHash, entry, createdAt) {
+  return {
+    ownerHash: { S: ownerHash },
+    callName: { S: entry.callName },
+    issuer: { S: entry.issuer },
+    accountName: { S: entry.accountName },
+    ciphertext: { S: entry.ciphertext },
+    iv: { S: entry.iv },
+    digits: { N: String(entry.digits) },
+    period: { N: String(entry.period) },
+    algorithm: { S: entry.algorithm },
+    kind: { S: entry.kind },
+    counter: { N: String(entry.counter) },
+    createdAt: { S: createdAt || new Date().toISOString() },
+  };
+}
+function fromItem(item) {
+  return {
+    callName: item.callName.S,
+    issuer: item.issuer ? item.issuer.S : item.callName.S,
+    accountName: item.accountName ? item.accountName.S : '',
+    ciphertext: item.ciphertext.S,
+    iv: item.iv.S,
+    digits: item.digits ? Number(item.digits.N) : 6,
+    period: item.period ? Number(item.period.N) : 30,
+    algorithm: item.algorithm ? item.algorithm.S : 'SHA1',
+    kind: item.kind ? item.kind.S : 'totp',
+    counter: item.counter ? Number(item.counter.N) : 0,
+    createdAt: item.createdAt ? item.createdAt.S : '',
+  };
+}
+async function queryAll(ownerHash) {
+  const res = await ddb.send(new QueryCommand({
+    TableName: TABLE,
+    KeyConditionExpression: 'ownerHash = :u',
+    ExpressionAttributeValues: { ':u': { S: ownerHash } },
+  }));
+  return (res.Items || []).map(fromItem)
+    .sort((a, b) => a.createdAt < b.createdAt ? -1 : 1);
+}
+
+exports.handler = async (event) => {
+  const method = event.requestContext && event.requestContext.http
+    ? event.requestContext.http.method : 'POST';
+  if (method === 'OPTIONS') return reply(204, {});
+  let body;
+  try {
+    const raw = event.isBase64Encoded
+      ? Buffer.from(event.body || '', 'base64').toString('utf8')
+      : (event.body || '');
+    body = JSON.parse(raw);
+  } catch (e) { return fail('リクエストの形式が不正です。'); }
+
+  const clientId = typeof body.clientId === 'string' ? body.clientId : '';
+  const accessToken = typeof body.accessToken === 'string' ? body.accessToken : '';
+  if (!/^[A-Za-z0-9._-]{10,128}$/.test(clientId) ||
+      accessToken.length < 20 || accessToken.length > 4096) {
+    return fail(AUTH_ERROR);
+  }
+  const identity = await verifyWithAmazon(clientId, accessToken);
+  if (!identity) return fail(AUTH_ERROR);
+  const ownerHash = identity.ownerHash;
+
+  try {
+    switch (body.action) {
+      case 'verifyLogin': {
+        const entries = await queryAll(ownerHash);
+        return reply(200, {
+          ok: true, userId: identity.userId, ownerHash,
+          entryCount: entries.length,
+        });
+      }
+      case 'listEntries': {
+        return reply(200, { ok: true, entries: await queryAll(ownerHash) });
+      }
+      case 'addEntries': {
+        if (!Array.isArray(body.entries) ||
+            body.entries.length < 1 || body.entries.length > 50) {
+          return fail('追加する項目の形式が不正です。');
+        }
+        const entries = body.entries.map(validateEntry);
+        if (entries.some((e) => !e)) return fail('追加する項目の形式が不正です。');
+        for (const entry of entries) {
+          await ddb.send(new PutItemCommand({
+            TableName: TABLE, Item: toItem(ownerHash, entry),
+          }));
+        }
+        return reply(200, { ok: true, added: entries.length });
+      }
+      case 'updateEntry': {
+        const callName = str(body.callName, 60);
+        if (!callName) return fail('項目が指定されていません。');
+        const newCallName = body.newCallName === undefined
+          ? null : str(body.newCallName, 60);
+        const counter = body.counter === undefined ? null
+          : (Number.isInteger(body.counter) && body.counter >= 0
+              ? Math.min(body.counter, 2147483647) : undefined);
+        if (newCallName === null && body.newCallName !== undefined) {
+          return fail('新しい呼び名の形式が不正です。');
+        }
+        if (counter === undefined) return fail('カウンタの形式が不正です。');
+        if (newCallName && newCallName !== callName) {
+          const got = await ddb.send(new GetItemCommand({
+            TableName: TABLE,
+            Key: { ownerHash: { S: ownerHash }, callName: { S: callName } },
+          }));
+          if (!got.Item) return fail('その項目は見つかりませんでした。');
+          const entry = fromItem(got.Item);
+          entry.callName = newCallName;
+          if (counter !== null) entry.counter = counter;
+          await ddb.send(new PutItemCommand({
+            TableName: TABLE,
+            Item: toItem(ownerHash, entry, entry.createdAt),
+            ConditionExpression: 'attribute_not_exists(callName)',
+          })).catch(() => {
+            throw new Error('その呼び名はすでに使われています。');
+          });
+          await ddb.send(new DeleteItemCommand({
+            TableName: TABLE,
+            Key: { ownerHash: { S: ownerHash }, callName: { S: callName } },
+          }));
+        } else if (counter !== null) {
+          await ddb.send(new UpdateItemCommand({
+            TableName: TABLE,
+            Key: { ownerHash: { S: ownerHash }, callName: { S: callName } },
+            UpdateExpression: 'SET #c = :c',
+            ExpressionAttributeNames: { '#c': 'counter' },
+            ExpressionAttributeValues: { ':c': { N: String(counter) } },
+            ConditionExpression: 'attribute_exists(callName)',
+          })).catch(() => {
+            throw new Error('その項目は見つかりませんでした。');
+          });
+        }
+        return reply(200, { ok: true });
+      }
+      case 'deleteEntry': {
+        const callName = str(body.callName, 60);
+        if (!callName) return fail('項目が指定されていません。');
+        await ddb.send(new DeleteItemCommand({
+          TableName: TABLE,
+          Key: { ownerHash: { S: ownerHash }, callName: { S: callName } },
+        }));
+        return reply(200, { ok: true });
+      }
+      case 'deleteAllEntries': {
+        const entries = await queryAll(ownerHash);
+        for (const entry of entries) {
+          await ddb.send(new DeleteItemCommand({
+            TableName: TABLE,
+            Key: { ownerHash: { S: ownerHash }, callName: { S: entry.callName } },
+          }));
+        }
+        return reply(200, { ok: true, deleted: entries.length });
+      }
+      default:
+        return fail('対応していない操作です。');
+    }
+  } catch (err) {
+    // Never log tokens, user_id, or secrets; message only.
+    console.error('registration api error:', err && err.message);
+    return fail(err && err.message ? err.message : 'サーバーでエラーが発生しました。');
+  }
+};
+`;
+
+    var SKILL_LAMBDA_CODE = `// Alexa skill backend: 2FA codes on Echo Show, display only.
+// Runtime: Node.js 20.x. No dependencies beyond the AWS SDK v3 that
+// ships with the Lambda runtime.
+//
+// Identity: Login with Amazon only. Account linking must be set up
+// on the skill (authorization URI https://www.amazon.com/ap/oa,
+// token URI https://api.amazon.com/auth/o2/token, scope
+// profile:user_id). Each request carries an LWA access token; we
+// exchange it for the user_id, hash it, and query by that hash.
+// No names, emails, passwords, or app accounts are stored.
+//
+// Secrets were encrypted in the registration page's browser with
+// AES-GCM under a key derived from the user_id (PBKDF2, 210k
+// iterations, salt '2fa-entry-key-v1'). This Lambda derives the
+// identical key from the account-linking user_id and decrypts.
+// The database alone cannot decrypt anything; no KMS needed.
+//
+// DynamoDB table TwoFactorEntries
+//   PK: ownerHash (String) -- SHA-256 hex of 'lwa-user:' + user_id
+//   SK: callName  (String) -- what the user says, e.g. GitHub
+//   attrs: issuer, accountName, ciphertext, iv (base64), digits,
+//          period, algorithm, kind, counter, createdAt
+//
+// Env: TABLE_NAME (default TwoFactorEntries).
+// IAM: dynamodb:Query/UpdateItem on the table (UpdateItem advances
+//      the HOTP counter after a code is shown).
+
+const crypto = require('crypto');
+const {
+  DynamoDBClient, QueryCommand, UpdateItemCommand,
+} = require('@aws-sdk/client-dynamodb');
+
+const ddb = new DynamoDBClient({});
+const TABLE = process.env.TABLE_NAME || 'TwoFactorEntries';
+
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function base32Decode(str) {
+  const clean = String(str).toUpperCase().replace(/[\\s-]/g, '').replace(/=+$/, '');
+  let bits = 0, value = 0; const out = [];
+  for (const ch of clean) {
+    value = (value << 5) | B32.indexOf(ch); bits += 5;
+    if (bits >= 8) { out.push((value >>> (bits - 8)) & 0xff); bits -= 8; }
+  }
+  return Buffer.from(out);
+}
+
+function hotp(secretB32, counter, digits, algorithm) {
+  const msg = Buffer.alloc(8);
+  msg.writeUInt32BE(Math.floor(counter / 4294967296), 0);
+  msg.writeUInt32BE(counter >>> 0, 4);
+  const hash = algorithm === 'SHA256' ? 'sha256'
+    : algorithm === 'SHA512' ? 'sha512' : 'sha1';
+  const sig = crypto.createHmac(hash, base32Decode(secretB32)).update(msg).digest();
+  const offset = sig[sig.length - 1] & 0x0f;
+  const binary = ((sig[offset] & 0x7f) << 24) | (sig[offset + 1] << 16) |
+                 (sig[offset + 2] << 8) | sig[offset + 3];
+  return String(binary % Math.pow(10, digits)).padStart(digits, '0');
+}
+
+// Same hash the registration API computes. The raw user_id is used
+// only in memory (hash + key derivation) and never stored or logged.
+async function identityFromAccessToken(accessToken) {
+  const res = await fetch('https://api.amazon.com/user/profile', {
+    headers: { Authorization: 'Bearer ' + accessToken, Accept: 'application/json' },
+  });
+  if (!res.ok) return null;
+  const profile = await res.json();
+  if (!profile.user_id) return null;
+  return {
+    userId: profile.user_id,
+    ownerHash: crypto.createHash('sha256')
+      .update('lwa-user:' + profile.user_id).digest('hex'),
+  };
+}
+
+async function loadEntries(ownerHash) {
+  const res = await ddb.send(new QueryCommand({
+    TableName: TABLE,
+    KeyConditionExpression: 'ownerHash = :u',
+    ExpressionAttributeValues: { ':u': { S: ownerHash } },
+  }));
+  return (res.Items || []).map((item) => ({
+    callName: item.callName.S,
+    issuer: item.issuer ? item.issuer.S : item.callName.S,
+    accountName: item.accountName ? item.accountName.S : '',
+    ciphertext: item.ciphertext.S,
+    iv: item.iv.S,
+    digits: item.digits ? Number(item.digits.N) : 6,
+    period: item.period ? Number(item.period.N) : 30,
+    algorithm: item.algorithm ? item.algorithm.S : 'SHA1',
+    kind: item.kind ? item.kind.S : 'totp',
+    counter: item.counter ? Number(item.counter.N) : 0,
+  }));
+}
+
+// Browser WebCrypto AES-GCM appends the 16-byte auth tag to the
+// ciphertext; Node wants it separately via setAuthTag.
+function decryptSecret(userId, ciphertextB64, ivB64) {
+  const key = crypto.pbkdf2Sync(
+    userId, '2fa-entry-key-v1', 210000, 32, 'sha256');
+  const data = Buffer.from(ciphertextB64, 'base64');
+  const tag = data.subarray(data.length - 16);
+  const body = data.subarray(0, data.length - 16);
+  const decipher = crypto.createDecipheriv(
+    'aes-256-gcm', key, Buffer.from(ivB64, 'base64'));
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8');
+}
+
+function aplDocument() {
+  return {
+    type: 'APL', version: '2024.2',
+    mainTemplate: {
+      parameters: ['payload'],
+      items: [{
+        type: 'Container', width: '100vw', height: '100vh',
+        backgroundColor: '#0b1220', alignItems: 'center', justifyContent: 'center',
+        items: [
+          { type: 'Text', text: '\${payload.issuer}', color: '#93a4bd', fontSize: '4vw' },
+          { type: 'Text', text: '\${payload.code}', color: '#ffffff',
+            fontSize: '16vw', fontWeight: '700' },
+          { type: 'Text', text: '\${payload.remainText}', color: '#38e1ff', fontSize: '3.5vw' },
+        ],
+      }],
+    },
+  };
+}
+
+function respond(speech, aplPayload) {
+  const response = {
+    outputSpeech: { type: 'PlainText', text: speech },
+    shouldEndSession: true,
+  };
+  if (aplPayload) {
+    response.directives = [{
+      type: 'Alexa.Presentation.APL.RenderDocument',
+      token: 'code',
+      document: aplDocument(),
+      datasources: { payload: aplPayload },
+    }];
+  }
+  return { version: '1.0', response };
+}
+
+function respondLinkAccount() {
+  return {
+    version: '1.0',
+    response: {
+      outputSpeech: {
+        type: 'PlainText',
+        text: '先にAlexaアプリでAmazonアカウントとの連携を済ませてください。',
+      },
+      card: { type: 'LinkAccount' },
+      shouldEndSession: true,
+    },
+  };
+}
+
+exports.handler = async (event) => {
+  const request = event.request || {};
+  const system = (event.context && event.context.System) || {};
+  const accessToken = system.user && system.user.accessToken;
+  if (!accessToken) return respondLinkAccount();
+  const identity = await identityFromAccessToken(accessToken);
+  if (!identity) return respond('アカウントを確認できませんでした。');
+
+  if (request.type === 'LaunchRequest') {
+    return respond('どのサービスのコードを表示しますか。');
+  }
+  if (request.type !== 'IntentRequest' ||
+      request.intent.name !== 'ShowCodeIntent') {
+    return respond('すみません、聞き取れませんでした。');
+  }
+
+  const slot = request.intent.slots && request.intent.slots.callName;
+  const wanted = slot && slot.value ? slot.value.trim() : '';
+  const entries = await loadEntries(identity.ownerHash);
+  if (entries.length === 0) {
+    return respond('まだ登録がありません。登録画面から追加してください。');
+  }
+  const entry = wanted
+    ? entries.find((e) => e.callName === wanted || e.issuer === wanted)
+    : entries[0];
+  if (!entry) {
+    return respond('その名前の登録が見つかりませんでした。');
+  }
+
+  let secret;
+  try {
+    secret = decryptSecret(identity.userId, entry.ciphertext, entry.iv);
+  } catch (e) {
+    return respond('コードを表示できませんでした。登録画面で確認してください。');
+  }
+  const nowSec = Math.floor(Date.now() / 1000);
+  const counter = entry.kind === 'hotp'
+    ? entry.counter
+    : Math.floor(nowSec / entry.period);
+  const remain = entry.period - (nowSec % entry.period);
+  const code = hotp(secret, counter, entry.digits, entry.algorithm);
+  const shown = entry.digits === 6
+    ? code.slice(0, 3) + ' ' + code.slice(3)
+    : code.slice(0, 4) + ' ' + code.slice(4);
+
+  if (entry.kind === 'hotp') {
+    // Advance so the next request shows the next code.
+    await ddb.send(new UpdateItemCommand({
+      TableName: TABLE,
+      Key: {
+        ownerHash: { S: identity.ownerHash },
+        callName: { S: entry.callName },
+      },
+      UpdateExpression: 'SET #c = :c',
+      ExpressionAttributeNames: { '#c': 'counter' },
+      ExpressionAttributeValues: { ':c': { N: String(entry.counter + 1) } },
+    })).catch(() => { /* 表示自体は成功させる */ });
+  }
+
+  // Speech contains no code digits — display only, by design.
+  return respond('表示しました', {
+    issuer: entry.issuer,
+    code: shown,
+    remainText: entry.kind === 'hotp'
+      ? 'カウンタ ' + entry.counter
+      : '残り ' + remain + ' 秒',
+  });
+};
+`;
+
+    var INTERACTION_MODEL = JSON.stringify({
+      interactionModel: {
+        languageModel: {
+          invocationName: "認証コード",
+          intents: [
+            { name: "AMAZON.CancelIntent", samples: [] },
+            { name: "AMAZON.HelpIntent", samples: [] },
+            { name: "AMAZON.StopIntent", samples: [] },
+            {
+              name: "ShowCodeIntent",
+              samples: ["{callName}を見せて", "{callName}のコードを見せて", "{callName}の認証コード", "コードを見せて"],
+              slots: [{ name: "callName", type: "AMAZON.SearchQuery" }]
+            }
+          ],
+          types: []
+        }
+      }
+    }, null, 2);
+
+    var DEPLOY_README = `# 2FA登録（GitHub Pages版）デプロイ手順
+
+## 構成
+- 登録画面：静的HTML 1ファイル（GitHub Pages）。AmazonはリダイレクトURLに
+  httpsしか受け付けないため、公開https URLが必須。
+- 保存先：登録API用Lambda（関数URL）+ DynamoDB。
+- スキル：Alexaカスタムスキル + スキル用Lambda（同じDynamoDBを読む）。
+- 認証は登録画面もスキルも Login with Amazon のみ（スコープ profile:user_id）。
+  アプリ側のアカウント、パスワード、名前、メールアドレスは一切持たない。
+  保存するのは user_id の SHA-256 ハッシュ（ownerHash）だけ。
+- 秘密鍵はブラウザ内で user_id 由来の鍵（PBKDF2 210k回）でAES-GCM暗号化され、
+  DynamoDBには暗号文だけが入る。スキル用Lambdaはアカウント連携トークンから
+  user_id を得て同じ鍵を導出し復号する。KMSや手作業の移行は不要。
+  ただし運営側のAWSでは技術的に復号可能な設計である点は利用者向け説明に明記済み。
+- コードはEcho Showの画面表示のみ。音声は「表示しました」だけ。
+- 永続的に使うにはストア公開が前提（ベータテストは試用向け）。
+
+## 手順
+1. 登録画面をGitHub Pagesに置く（公開リポジトリに index.html を置き、Pagesを有効化）。
+   例：https://detteiu2001.github.io/<repo>/
+2. Amazon Developer Console で Login with Amazon のセキュリティプロファイルを作成。
+   - Allowed Return URLs：登録画面のURL（例 https://detteiu2001.github.io/<repo>/）
+   - Allowed JavaScript Origins：オリジン（例 https://detteiu2001.github.io）
+   - プライバシーポリシーURL：https://detteiu2001.github.io/alexa-2fa-privacy/privacy.txt
+   - 発行されたクライアントIDを控える（公開ID。シークレットはスキル連携側でのみ使う）。
+3. DynamoDBテーブル TwoFactorEntries を作成
+   （PK: ownerHash 文字列 / SK: callName 文字列、オンデマンド）。
+4. 登録API用Lambda（Node.js 20.x）に registration-lambda.js を置く。
+   - 環境変数：TABLE_NAME=TwoFactorEntries、LWA_CLIENT_ID=<クライアントID>、
+     ALLOWED_ORIGIN=https://detteiu2001.github.io
+   - IAM：このテーブルへの dynamodb:Query/PutItem/GetItem/UpdateItem/DeleteItem のみ。
+   - 関数URLを有効化（認証タイプ NONE。CORSはコード側で返す。
+     関数URL側のCORS設定は無効のままでよい）。
+   - 関数URLを登録画面の「運営者向け設定」のAPI URLに入れてログイン確認。
+5. Alexa Developer Console でカスタムスキルを作成（呼び出し名：認証コード）。
+   対話モデルに interaction-model.json を貼り付けてビルドし、APLを有効化する。
+6. スキルのアカウント連携を設定する（認可コード付与）:
+   - 認可URI: https://www.amazon.com/ap/oa
+   - トークンURI: https://api.amazon.com/auth/o2/token
+   - クライアントID／シークレット: 手順2のセキュリティプロファイルのもの
+   - スコープ: profile:user_id
+7. スキル用Lambda（Node.js 20.x）に skill-lambda.js を置く。
+   - 環境変数：TABLE_NAME=TwoFactorEntries
+   - IAM：このテーブルへの dynamodb:Query/UpdateItem のみ。
+   - スキルのエンドポイントに接続する。
+8. 動作確認（登録画面でログイン→追加→Alexaアプリでスキル有効化＋アカウント連携
+   →「アレクサ、認証コードで〇〇を見せて」）。
+9. 一般公開の前に、index.html 先頭の CONFIG にクライアントIDとAPIのURLを
+   埋め込んで再公開する（埋め込まないと、一般の利用者のブラウザでは設定が空で
+   ログインできない）。その後ストアへ公開申請する。
+
+## APIの契約（登録画面 ↔ 登録API用Lambda）
+- POST <関数URL>、JSONボディ {action, clientId, accessToken, ...}
+- action: verifyLogin / listEntries / addEntries / updateEntry /
+  deleteEntry / deleteAllEntries
+- 応答: {ok:true, ...} または {ok:false, error}
+- Lambdaは毎回Amazonにトークンを検証させる（tokeninfoのaud=クライアントID、
+  スコープ、期限、profileのuser_id）。ownerHashで自分の分だけに絞る。
+
+## 安全のための決めごと
+- 表示するEchoは各自の部屋の1台に限るのが安全（デバイスIDで制限可能）。
+- 秘密鍵・コード・user_id・アクセストークンを音声・ログ・通知に出さない。
+- クライアントシークレットはスキル連携設定とAWS側だけに置き、
+  GitHubや登録画面のHTMLには絶対に書かない。
+- 公開物に運営者の本名・個人情報を出さない（運営者名は「でっちう」）。
+`;
+
+    boot();
+    </script>
+  </body>
+</html>

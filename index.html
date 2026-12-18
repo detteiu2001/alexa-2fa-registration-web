@@ -492,7 +492,7 @@
         return Promise.reject(new Error("登録の保存機能はまだ準備中です。保存できるようになるまで、しばらくお待ちください。"));
       }
       var body = Object.assign({ action: action }, payload || {});
-      return fetch(base, {
+      return fetch(base + "/api", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Bypass-Tunnel-Reminder": "1" },
         body: JSON.stringify(body)
